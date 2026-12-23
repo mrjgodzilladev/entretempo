@@ -1,0 +1,15 @@
+# Backup/restore drill 2026-12-23T15:38:58-03:00
+-rw-r--r-- 1 mrjgodzilla mrjgodzilla 101784 23 dez 15:38 /tmp/opencode/ah3-smoke.dump
+NOTICE:  database "entretempo_restore" does not exist, skipping
+-- restored counts --
+audit|3
+booking|1
+occupancy|1
+outbox|3
+-- active overlapping occupancy pairs (must be 0) --
+0
+-- AH-GOV-003 constraints present --
+booking_cancelled_at_chk
+booking_provider_org_fk
+occupancy_reference_chk
+booking_status_transition

@@ -1,0 +1,33 @@
+# migration up/down on a disposable database 2026-12-23T15:40:47-03:00
+=== RUN   TestUpDownIntegration
+--- PASS: TestUpDownIntegration (0.60s)
+PASS
+ok  	appointmenthub.local/app/internal/migrate	0.601s
+
+# Explicit 0008 down/up with data on the restored database 2026-12-23T15:51:59-03:00
+before: bookings=1 occupancy=1
+error: read schema_migrations: ERROR: permission denied for table schema_migrations (SQLSTATE 42501)
+after down: trigger=1 bookings=1 occupancy=1
+error: create schema_migrations: ERROR: permission denied for schema public (SQLSTATE 42501)
+after up: trigger=1 bookings=1 occupancy=1
+                         invariant                         | violations 
+-----------------------------------------------------------+------------
+ I1 overlapping active occupancy                           |          0
+ I2 confirmed booking without exactly one active occupancy |          0
+ I2b active occupancy on a closed booking                  |          0
+ I6 occupancy/kind reference mismatch                      |          0
+ I10 cross-tenant booking -> provider                      |          0
+ I10 cross-tenant booking -> service                       |          0
+ I10 cross-tenant booking -> customer                      |          0
+ I12 occupied does not contain the service interval        |          0
+ I13 status/cancelled_at mismatch                          |          0
+ I14 duplicate active occupancy per booking                |          0
+ I15 duplicate outbox delivery log                         |          0
+
+# NOTE: the previous down/up attempt failed because the restore drill database was restored with --no-owner (objects owned by postgres). It changed nothing.
+# Rerun on the disposable smoke database, whose schema is owned by ah_owner. 2026-12-23T15:52:12-03:00
+before: bookings=3 occupancy=3
+{"time":"2026-12-23T15:52:13.040354611-03:00","level":"INFO","msg":"migrations reverted","versions":["0008"]}
+after down: trigger=0 bookings=3 occupancy=3
+{"time":"2026-12-23T15:52:13.597007839-03:00","level":"INFO","msg":"migrations applied","versions":["0008"]}
+after up: trigger=1 bookings=3 occupancy=3

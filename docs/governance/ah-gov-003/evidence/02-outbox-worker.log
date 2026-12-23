@@ -1,0 +1,2 @@
+{"time":"2026-12-23T15:38:45.297913562-03:00","level":"INFO","msg":"outbox worker starting","once":true,"sender":"local-file"}
+{"time":"2026-12-23T15:38:45.319506429-03:00","level":"INFO","msg":"outbox worker finished","processed":3}
