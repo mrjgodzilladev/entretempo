@@ -55,6 +55,11 @@
   let newResourceName = $state('Sala 1');
   let newResourceKind = $state('room');
   let assignResource = $state('');
+  let recurrenceRule = $state('FREQ=WEEKLY;BYDAY=TU;COUNT=8');
+  let recurrenceStart = $state('2027-01-05T09:00');
+  let recurrenceTZ = $state('America/Sao_Paulo');
+  let recurrencePreview = $state<api.Occurrence[]>([]);
+  let recurrenceTruncated = $state(false);
   let newServiceName = $state('Consulta 45');
   let newServiceDuration = $state(45);
   let newProfName = $state('Profissional Exemplo');
@@ -412,6 +417,17 @@
       if (!assignService || !assignResource) return;
       await api.assignServiceResource(Number(assignService), Number(assignResource));
       notice = t(locale, 'assignResource');
+    });
+
+  const previewRecurrenceAction = () =>
+    guard(async () => {
+      const res = await api.previewRecurrence({
+        rrule: recurrenceRule,
+        start_local: recurrenceStart,
+        timezone: recurrenceTZ,
+      });
+      recurrencePreview = res.occurrences ?? [];
+      recurrenceTruncated = res.truncated;
     });
 
   const loadRulesAction = () =>
@@ -787,6 +803,24 @@
         <label>{t(locale, 'endTime')}<input bind:value={exceptionEnd} placeholder="opcional" /></label>
         <button onclick={addExceptionAction}>{t(locale, 'exception')}</button>
       </div>
+
+      <h3>{t(locale, 'recurrence')}</h3>
+      <div class="row">
+        <label>RRULE<input bind:value={recurrenceRule} placeholder="FREQ=WEEKLY;BYDAY=TU;COUNT=8" /></label>
+        <label>{t(locale, 'startTime')}<input bind:value={recurrenceStart} placeholder="2027-01-05T09:00" /></label>
+        <label>{t(locale, 'timezone')}<input bind:value={recurrenceTZ} /></label>
+        <button onclick={previewRecurrenceAction}>{t(locale, 'preview')}</button>
+      </div>
+      {#if recurrencePreview.length > 0}
+        <ul class="admin-list">
+          {#each recurrencePreview as occ (occ.start_at)}
+            <li class="mono">{occ.start_local} → {occ.start_at}</li>
+          {/each}
+        </ul>
+      {/if}
+      {#if recurrenceTruncated}
+        <p class="muted">{t(locale, 'truncated')}</p>
+      {/if}
 
       <h3>{t(locale, 'block')}</h3>
       <div class="row">

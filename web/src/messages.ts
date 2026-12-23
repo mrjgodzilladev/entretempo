@@ -110,6 +110,9 @@ const ptBR = {
   newResource: 'Novo recurso',
   resource: 'Recurso',
   assignResource: 'Vincular recurso',
+  recurrence: 'Recorrência',
+  preview: 'Prévia',
+  truncated: 'Resultado limitado pelo horizonte ou pelo máximo de ocorrências.',
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -224,6 +227,9 @@ const en: Record<MessageKey, string> = {
   newResource: 'New resource',
   resource: 'Resource',
   assignResource: 'Assign resource',
+  recurrence: 'Recurrence',
+  preview: 'Preview',
+  truncated: 'Result limited by the horizon or the occurrence cap.',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = {
