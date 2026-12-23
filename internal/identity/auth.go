@@ -54,9 +54,15 @@ type LoginResult struct {
 // AuthOption configures optional AuthService capabilities.
 type AuthOption func(*AuthService)
 
-// WithMFAKey enables MFA with a 32-byte AES key for TOTP secrets.
+// WithMFAKey enables MFA with a single 32-byte AES key.
 func WithMFAKey(key []byte) AuthOption {
-	return func(a *AuthService) { a.mfaKey = key }
+	return WithMFAKeys([][]byte{key})
+}
+
+// WithMFAKeys enables MFA and key rotation: the first key encrypts new data,
+// later keys are only tried for decryption and are rotated on use.
+func WithMFAKeys(keys [][]byte) AuthOption {
+	return func(a *AuthService) { a.mfaKeys = keys }
 }
 
 // AuthService implements login, sessions, password changes and reset.
@@ -66,7 +72,7 @@ type AuthService struct {
 	limiter  RateLimiter
 	reset    ResetNotifier
 	now      func() time.Time
-	mfaKey   []byte
+	mfaKeys  [][]byte
 }
 
 // NewAuthService builds an AuthService.
@@ -138,7 +144,7 @@ func (a *AuthService) Login(ctx context.Context, email, password, ip, userAgent 
 	_, _ = a.pool.Exec(ctx, `UPDATE app_user SET failed_login_count = 0, locked_until = NULL WHERE id = $1`, u.ID)
 
 	if mfaEnabled {
-		if len(a.mfaKey) == 0 {
+		if len(a.mfaKeys) == 0 {
 			return nil, ErrMFAUnavailable
 		}
 		challenge, hash, err := newToken()

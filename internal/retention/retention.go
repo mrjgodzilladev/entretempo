@@ -14,26 +14,30 @@ import (
 // Policy holds the conservative defaults. They are operational, not legal,
 // deadlines, and must be reviewed before any real data is used.
 type Policy struct {
-	SessionGrace        time.Duration // after expiry/revocation
-	ResetTokenGrace     time.Duration
-	IdempotencyGrace    time.Duration
-	OutboxRetention     time.Duration // after a terminal state
-	BookingTokenGrace   time.Duration // after expiry (keeps lost-response recovery safe)
-	HeartbeatRetention  time.Duration
-	RateBucketRetention time.Duration
+	SessionGrace         time.Duration // after expiry/revocation
+	ResetTokenGrace      time.Duration
+	IdempotencyGrace     time.Duration
+	OutboxRetention      time.Duration // after a terminal state
+	BookingTokenGrace    time.Duration // after expiry (keeps lost-response recovery safe)
+	HeartbeatRetention   time.Duration
+	RateBucketRetention  time.Duration
+	MFAChallengeGrace    time.Duration
+	MFARecoveryRetention time.Duration
 }
 
 // DefaultPolicy mirrors provisional D9 where it exists (30 days for outbox) and
 // is deliberately short for ephemeral rows.
 func DefaultPolicy() Policy {
 	return Policy{
-		SessionGrace:        1 * time.Hour,
-		ResetTokenGrace:     0,
-		IdempotencyGrace:    0,
-		OutboxRetention:     30 * 24 * time.Hour,
-		BookingTokenGrace:   30 * 24 * time.Hour,
-		HeartbeatRetention:  7 * 24 * time.Hour,
-		RateBucketRetention: 24 * time.Hour,
+		SessionGrace:         1 * time.Hour,
+		ResetTokenGrace:      0,
+		IdempotencyGrace:     0,
+		OutboxRetention:      30 * 24 * time.Hour,
+		BookingTokenGrace:    30 * 24 * time.Hour,
+		HeartbeatRetention:   7 * 24 * time.Hour,
+		RateBucketRetention:  24 * time.Hour,
+		MFAChallengeGrace:    1 * time.Hour,
+		MFARecoveryRetention: 30 * 24 * time.Hour,
 	}
 }
 
@@ -103,6 +107,18 @@ func targets(now time.Time, p Policy) []target {
 			countSQL:  `SELECT count(*) FROM app.rate_limit_bucket WHERE updated_at < $1`,
 			deleteSQL: `DELETE FROM app.rate_limit_bucket WHERE updated_at < $1`,
 			arg:       now.Add(-p.RateBucketRetention),
+		},
+		{
+			name:      "mfa_challenge",
+			countSQL:  `SELECT count(*) FROM mfa_challenge WHERE expires_at < $1`,
+			deleteSQL: `DELETE FROM mfa_challenge WHERE expires_at < $1`,
+			arg:       now.Add(-p.MFAChallengeGrace),
+		},
+		{
+			name:      "mfa_recovery_code",
+			countSQL:  `SELECT count(*) FROM mfa_recovery_code WHERE used_at IS NOT NULL AND used_at < $1`,
+			deleteSQL: `DELETE FROM mfa_recovery_code WHERE used_at IS NOT NULL AND used_at < $1`,
+			arg:       now.Add(-p.MFARecoveryRetention),
 		},
 	}
 }

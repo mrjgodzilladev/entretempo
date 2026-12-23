@@ -35,7 +35,8 @@ type Config struct {
 	AvailabilityRateLimit int
 	RateLimitBackend      string
 	TrustedProxies        []netip.Prefix
-	MFAEncryptionKey      []byte
+	MFAEncryptionKey      []byte   // current key (first of MFAEncryptionKeys)
+	MFAEncryptionKeys     [][]byte // current first, then previous keys for rotation
 	MetricsToken          string
 }
 
@@ -112,15 +113,40 @@ func Load(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if raw := strings.TrimSpace(getenv("MFA_ENCRYPTION_KEY")); raw != "" {
-		key, err := base64.StdEncoding.DecodeString(raw)
-		if err != nil || len(key) != 32 {
-			return Config{}, fmt.Errorf("MFA_ENCRYPTION_KEY must be base64 of exactly 32 bytes")
-		}
-		cfg.MFAEncryptionKey = key
+	cfg.MFAEncryptionKeys, err = parseMFAKeys(getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	if len(cfg.MFAEncryptionKeys) > 0 {
+		cfg.MFAEncryptionKey = cfg.MFAEncryptionKeys[0]
 	}
 	cfg.MetricsToken = strings.TrimSpace(getenv("METRICS_TOKEN"))
 	return cfg, nil
+}
+
+// parseMFAKeys accepts MFA_ENCRYPTION_KEYS (comma-separated, current first) or
+// the legacy single MFA_ENCRYPTION_KEY. Every key must be base64 of 32 bytes.
+func parseMFAKeys(getenv func(string) string) ([][]byte, error) {
+	raw := strings.TrimSpace(getenv("MFA_ENCRYPTION_KEYS"))
+	if raw == "" {
+		raw = strings.TrimSpace(getenv("MFA_ENCRYPTION_KEY"))
+	}
+	if raw == "" {
+		return nil, nil
+	}
+	var out [][]byte
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		key, err := base64.StdEncoding.DecodeString(part)
+		if err != nil || len(key) != 32 {
+			return nil, fmt.Errorf("MFA_ENCRYPTION_KEYS must be comma-separated base64 of exactly 32 bytes each")
+		}
+		out = append(out, key)
+	}
+	return out, nil
 }
 
 // ParseTrustedProxies reads a comma-separated list of IPs/CIDRs. Forwarded

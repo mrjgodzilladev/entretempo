@@ -74,8 +74,10 @@ func run(args []string, getenv func(string) string) error {
 		return retentionCmd(cfg, logger, args[1:])
 	case "privacy":
 		return privacyCmd(cfg, logger, args[1:])
+	case "mfa":
+		return mfaCmd(cfg, logger, args[1:])
 	default:
-		return fmt.Errorf("unknown command %q (use serve, migrate, bootstrap, worker, retention, privacy or version)", cmd)
+		return fmt.Errorf("unknown command %q (use serve, migrate, bootstrap, worker, retention, privacy, mfa or version)", cmd)
 	}
 }
 
@@ -111,7 +113,7 @@ func serve(cfg config.Config, logger *slog.Logger) error {
 	}
 	loginLimiter := newLimiter(cfg.LoginRateLimit)
 	resetNotifier := devResetNotifier{path: os.Getenv("APP_DEV_RESET_FILE")}
-	auth := identity.NewAuthService(db.Pool, sessions, loginLimiter, resetNotifier, identity.WithMFAKey(cfg.MFAEncryptionKey))
+	auth := identity.NewAuthService(db.Pool, sessions, loginLimiter, resetNotifier, identity.WithMFAKeys(cfg.MFAEncryptionKeys))
 	sched := scheduling.NewService(db)
 
 	handler := httpserver.New(httpserver.Deps{
@@ -467,4 +469,31 @@ func privacyCmd(cfg config.Config, logger *slog.Logger, args []string) error {
 	default:
 		return fmt.Errorf("unknown privacy action %q (use export, anonymize or delete)", action)
 	}
+}
+
+// mfaCmd rotates encrypted TOTP secrets to the first configured key. It needs
+// the owner DSN and never prints a secret.
+func mfaCmd(cfg config.Config, logger *slog.Logger, args []string) error {
+	if len(args) == 0 || args[0] != "rotate" {
+		return fmt.Errorf("usage: mfa rotate (requires MIGRATION_DATABASE_URL and MFA_ENCRYPTION_KEYS)")
+	}
+	if len(cfg.MFAEncryptionKeys) == 0 {
+		return fmt.Errorf("MFA_ENCRYPTION_KEYS (or MFA_ENCRYPTION_KEY) is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, cfg.MigrationDatabaseURL, 5)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	rotated, failed, err := identity.RotateMFAKeys(ctx, db.Pool, cfg.MFAEncryptionKeys)
+	if err != nil {
+		return err
+	}
+	logger.Info("mfa secrets rotated", "rotated", rotated, "failed", failed)
+	if failed > 0 {
+		return fmt.Errorf("%d TOTP secrets could not be decrypted with the configured keys", failed)
+	}
+	return nil
 }

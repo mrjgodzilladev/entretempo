@@ -97,6 +97,64 @@ func TestMFAEnrollmentLoginRecoveryAndDisable(t *testing.T) {
 	}
 }
 
+func TestMFAKeyRotationIntegration(t *testing.T) {
+	f := setupAuth(t)
+	ctx := context.Background()
+	key1 := bytes.Repeat([]byte{1}, 32)
+	key2 := bytes.Repeat([]byte{2}, 32)
+	f.auth = NewAuthService(f.app, f.sessions, NewLimiter(1000, time.Minute), f.notifier, WithMFAKey(key1))
+	clock := time.Now().Truncate(mfaStep)
+	f.auth.now = func() time.Time { return clock }
+	const password = "Correct-Horse-Battery-1"
+
+	login, err := f.auth.Login(ctx, "admin1@example.test", password, "10.3.0.1", "ua")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, _ := f.sessions.Validate(ctx, login.SessionToken)
+	secret, _, err := f.auth.EnrollMFA(ctx, sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := b32.DecodeString(secret)
+	if _, err := f.auth.ActivateMFA(ctx, sess, hotp(raw, totpCounter(clock), mfaDigits)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Restart with the new key first and the old key as a fallback.
+	f.auth = NewAuthService(f.app, f.sessions, NewLimiter(1000, time.Minute), f.notifier, WithMFAKeys([][]byte{key2, key1}))
+	f.auth.now = func() time.Time { return clock }
+	challenge, err := f.auth.Login(ctx, "admin1@example.test", password, "10.3.0.2", "ua")
+	if err != nil || !challenge.MFARequired {
+		t.Fatalf("challenge: %+v err=%v", challenge, err)
+	}
+	clock = clock.Add(mfaStep)
+	if _, err := f.auth.VerifyMFA(ctx, challenge.MFAChallenge, hotp(raw, totpCounter(clock), mfaDigits), "10.3.0.2", "ua"); err != nil {
+		t.Fatalf("verify with fallback key: %v", err)
+	}
+	var enc []byte
+	if err := f.owner.QueryRow(ctx, `SELECT mfa_secret_enc FROM app_user WHERE id=1`).Scan(&enc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decryptMFA(key2, enc); err != nil {
+		t.Fatalf("secret was not rotated to the current key: %v", err)
+	}
+
+	// Operator rotation: user 2 gets an old-key secret.
+	other, _ := encryptMFA(key1, []byte("another-secret"))
+	if _, err := f.owner.Exec(ctx, `UPDATE app_user SET mfa_secret_enc=$1 WHERE id=2`, other); err != nil {
+		t.Fatal(err)
+	}
+	rotated, failed, err := RotateMFAKeys(ctx, f.owner, [][]byte{key2, key1})
+	if err != nil || rotated != 2 || failed != 0 {
+		t.Fatalf("rotate: rotated=%d failed=%d err=%v", rotated, failed, err)
+	}
+	rotated, failed, err = RotateMFAKeys(ctx, f.owner, [][]byte{bytes.Repeat([]byte{9}, 32)})
+	if err != nil || rotated != 0 || failed != 2 {
+		t.Fatalf("wrong key: rotated=%d failed=%d err=%v", rotated, failed, err)
+	}
+}
+
 func TestMFAUnavailableWithoutKeyAndAttemptLimit(t *testing.T) {
 	f := setupAuth(t)
 	ctx := context.Background()

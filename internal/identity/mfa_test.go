@@ -99,6 +99,22 @@ func TestRecoveryCodes(t *testing.T) {
 	}
 }
 
+func TestMFAKeyRotationPrimitives(t *testing.T) {
+	key1 := bytes.Repeat([]byte{1}, 32)
+	key2 := bytes.Repeat([]byte{2}, 32)
+	enc, err := encryptMFA(key1, []byte("secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, index, err := decryptMFAWithKeys([][]byte{key2, key1}, enc)
+	if err != nil || index != 1 || string(plain) != "secret" {
+		t.Fatalf("plain=%q index=%d err=%v", plain, index, err)
+	}
+	if _, _, err := decryptMFAWithKeys([][]byte{key2}, enc); err == nil {
+		t.Fatal("wrong key decrypted")
+	}
+}
+
 func TestTOTPSecretShape(t *testing.T) {
 	raw, encoded, err := generateTOTPSecret()
 	if err != nil {

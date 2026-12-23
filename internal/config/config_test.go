@@ -58,7 +58,9 @@ func TestLoadRejectsInvalidLogLevel(t *testing.T) {
 }
 
 func TestMFAEncryptionKey(t *testing.T) {
-	valid := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
+	first := bytes.Repeat([]byte{1}, 32)
+	second := bytes.Repeat([]byte{2}, 32)
+	valid := base64.StdEncoding.EncodeToString(first)
 	cfg, err := Load(env(map[string]string{
 		"DATABASE_URL":       "postgres://localhost/db",
 		"MFA_ENCRYPTION_KEY": valid,
@@ -66,10 +68,21 @@ func TestMFAEncryptionKey(t *testing.T) {
 	if err != nil || len(cfg.MFAEncryptionKey) != 32 {
 		t.Fatalf("valid key: len=%d err=%v", len(cfg.MFAEncryptionKey), err)
 	}
-	for _, bad := range []string{"not-base64", base64.StdEncoding.EncodeToString([]byte("short"))} {
+	cfg, err = Load(env(map[string]string{
+		"DATABASE_URL":        "postgres://localhost/db",
+		"MFA_ENCRYPTION_KEYS": valid + "," + base64.StdEncoding.EncodeToString(second),
+	}))
+	if err != nil || len(cfg.MFAEncryptionKeys) != 2 || !bytes.Equal(cfg.MFAEncryptionKey, first) {
+		t.Fatalf("rotation keys: %d err=%v", len(cfg.MFAEncryptionKeys), err)
+	}
+	for _, bad := range []string{
+		"not-base64",
+		base64.StdEncoding.EncodeToString([]byte("short")),
+		valid + ",not-base64",
+	} {
 		if _, err := Load(env(map[string]string{
-			"DATABASE_URL":       "postgres://localhost/db",
-			"MFA_ENCRYPTION_KEY": bad,
+			"DATABASE_URL":        "postgres://localhost/db",
+			"MFA_ENCRYPTION_KEYS": bad,
 		})); err == nil {
 			t.Fatalf("expected error for %q", bad)
 		}
