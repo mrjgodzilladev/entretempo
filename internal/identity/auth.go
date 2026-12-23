@@ -41,11 +41,22 @@ type User struct {
 	Status         string
 }
 
-// LoginResult carries the raw tokens returned once to the client.
+// LoginResult carries the raw tokens returned once to the client. When MFA is
+// enabled, no session is created: only a short-lived challenge is returned.
 type LoginResult struct {
 	SessionToken string
 	CSRFToken    string
 	Session      *Session
+	MFARequired  bool
+	MFAChallenge string
+}
+
+// AuthOption configures optional AuthService capabilities.
+type AuthOption func(*AuthService)
+
+// WithMFAKey enables MFA with a 32-byte AES key for TOTP secrets.
+func WithMFAKey(key []byte) AuthOption {
+	return func(a *AuthService) { a.mfaKey = key }
 }
 
 // AuthService implements login, sessions, password changes and reset.
@@ -55,11 +66,16 @@ type AuthService struct {
 	limiter  RateLimiter
 	reset    ResetNotifier
 	now      func() time.Time
+	mfaKey   []byte
 }
 
 // NewAuthService builds an AuthService.
-func NewAuthService(pool *pgxpool.Pool, sessions *SessionService, limiter RateLimiter, reset ResetNotifier) *AuthService {
-	return &AuthService{pool: pool, sessions: sessions, limiter: limiter, reset: reset, now: time.Now}
+func NewAuthService(pool *pgxpool.Pool, sessions *SessionService, limiter RateLimiter, reset ResetNotifier, opts ...AuthOption) *AuthService {
+	a := &AuthService{pool: pool, sessions: sessions, limiter: limiter, reset: reset, now: time.Now}
+	for _, opt := range opts {
+		opt(a)
+	}
+	return a
 }
 
 // ValidatePassword applies the minimum policy.
@@ -90,10 +106,11 @@ func (a *AuthService) Login(ctx context.Context, email, password, ip, userAgent 
 
 	var u User
 	var locked *time.Time
+	var mfaEnabled bool
 	err := a.pool.QueryRow(ctx, `
-		SELECT id, organization_id, email, password_hash, role, status, locked_until
+		SELECT id, organization_id, email, password_hash, role, status, locked_until, mfa_enabled
 		  FROM app_user WHERE email = $1`, email).
-		Scan(&u.ID, &u.OrganizationID, &u.Email, &u.PasswordHash, &u.Role, &u.Status, &locked)
+		Scan(&u.ID, &u.OrganizationID, &u.Email, &u.PasswordHash, &u.Role, &u.Status, &locked, &mfaEnabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_, _ = VerifyPassword(password, dummyHash) // flat timing
 		return nil, ErrInvalidCredentials
@@ -119,6 +136,24 @@ func (a *AuthService) Login(ctx context.Context, email, password, ip, userAgent 
 		return nil, ErrInvalidCredentials
 	}
 	_, _ = a.pool.Exec(ctx, `UPDATE app_user SET failed_login_count = 0, locked_until = NULL WHERE id = $1`, u.ID)
+
+	if mfaEnabled {
+		if len(a.mfaKey) == 0 {
+			return nil, ErrMFAUnavailable
+		}
+		challenge, hash, err := newToken()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := a.pool.Exec(ctx, `DELETE FROM mfa_challenge WHERE user_id=$1 AND expires_at < now()`, u.ID); err != nil {
+			return nil, fmt.Errorf("prune mfa challenge: %w", err)
+		}
+		if _, err := a.pool.Exec(ctx, `INSERT INTO mfa_challenge(token_hash, user_id, expires_at)
+			VALUES ($1, $2, now() + interval '5 minutes')`, hash, u.ID); err != nil {
+			return nil, fmt.Errorf("create mfa challenge: %w", err)
+		}
+		return &LoginResult{MFARequired: true, MFAChallenge: challenge}, nil
+	}
 
 	raw, csrf, sess, err := a.sessions.Create(ctx, u.ID, ip, userAgent)
 	if err != nil {

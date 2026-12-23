@@ -3,8 +3,10 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -32,6 +34,8 @@ type Config struct {
 	PublicRateLimit       int
 	AvailabilityRateLimit int
 	RateLimitBackend      string
+	TrustedProxies        []netip.Prefix
+	MFAEncryptionKey      []byte
 }
 
 // Load reads configuration through getenv (normally os.Getenv) and validates it.
@@ -103,7 +107,44 @@ func Load(getenv func(string) string) (Config, error) {
 	if cfg.RateLimitBackend != "memory" && cfg.RateLimitBackend != "postgres" {
 		return Config{}, fmt.Errorf("RATE_LIMIT_BACKEND must be memory or postgres")
 	}
+	cfg.TrustedProxies, err = ParseTrustedProxies(getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, err
+	}
+	if raw := strings.TrimSpace(getenv("MFA_ENCRYPTION_KEY")); raw != "" {
+		key, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil || len(key) != 32 {
+			return Config{}, fmt.Errorf("MFA_ENCRYPTION_KEY must be base64 of exactly 32 bytes")
+		}
+		cfg.MFAEncryptionKey = key
+	}
 	return cfg, nil
+}
+
+// ParseTrustedProxies reads a comma-separated list of IPs/CIDRs. Forwarded
+// headers are honored only when the immediate peer belongs to this list.
+func ParseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if strings.Contains(part, "/") {
+			p, err := netip.ParsePrefix(part)
+			if err != nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES: invalid CIDR %q", part)
+			}
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(part)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: invalid IP %q", part)
+		}
+		out = append(out, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return out, nil
 }
 
 func envOr(getenv func(string) string, key, fallback string) string {

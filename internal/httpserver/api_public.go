@@ -83,7 +83,7 @@ func (s *Server) handlePublicAvailability(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "avail:"+clientIP(r)) {
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "avail:"+s.clientIP(r)) {
 		s.fail(w, r, apperr.RateLimited("too many requests"))
 		return
 	}
@@ -126,7 +126,7 @@ func (s *Server) handlePublicCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.publicLimit != nil && !s.publicLimit.Allow(r.Context(), "book:"+clientIP(r)) {
+	if s.publicLimit != nil && !s.publicLimit.Allow(r.Context(), "book:"+s.clientIP(r)) {
 		s.fail(w, r, apperr.RateLimited("too many requests"))
 		return
 	}
@@ -167,7 +167,7 @@ func (s *Server) handleManageGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+clientIP(r)) {
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+s.clientIP(r)) {
 		s.fail(w, r, apperr.RateLimited("too many requests"))
 		return
 	}
@@ -184,7 +184,7 @@ func (s *Server) handleManageHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+clientIP(r)) {
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+s.clientIP(r)) {
 		s.fail(w, r, apperr.RateLimited("too many requests"))
 		return
 	}
@@ -201,7 +201,7 @@ func (s *Server) handleManageCancel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+clientIP(r)) {
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+s.clientIP(r)) {
 		s.fail(w, r, apperr.RateLimited("too many requests"))
 		return
 	}
@@ -216,7 +216,7 @@ func (s *Server) handleManageCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, err := s.sched.Cancel(r.Context(), scheduling.Actor{
-		TokenRaw: token, OrgID: org.ID, RequestID: requestIDFrom(r.Context()), IP: clientIP(r),
+		TokenRaw: token, OrgID: org.ID, RequestID: requestIDFrom(r.Context()), IP: s.clientIP(r),
 	}, bookingID, reason)
 	if err != nil {
 		s.fail(w, r, err)
@@ -230,7 +230,7 @@ func (s *Server) handleManageReschedule(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+clientIP(r)) {
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+s.clientIP(r)) {
 		s.fail(w, r, apperr.RateLimited("too many requests"))
 		return
 	}
@@ -258,7 +258,7 @@ func (s *Server) handleManageReschedule(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	res, err := s.sched.Reschedule(r.Context(), scheduling.Actor{
-		TokenRaw: token, OrgID: org.ID, RequestID: requestIDFrom(r.Context()), IP: clientIP(r),
+		TokenRaw: token, OrgID: org.ID, RequestID: requestIDFrom(r.Context()), IP: s.clientIP(r),
 		IdempotencyKey: key,
 	}, bookingID, start, in.Reason)
 	if err != nil {

@@ -105,7 +105,7 @@ func serve(cfg config.Config, logger *slog.Logger) error {
 	}
 	loginLimiter := newLimiter(cfg.LoginRateLimit)
 	resetNotifier := devResetNotifier{path: os.Getenv("APP_DEV_RESET_FILE")}
-	auth := identity.NewAuthService(db.Pool, sessions, loginLimiter, resetNotifier)
+	auth := identity.NewAuthService(db.Pool, sessions, loginLimiter, resetNotifier, identity.WithMFAKey(cfg.MFAEncryptionKey))
 	sched := scheduling.NewService(db)
 
 	handler := httpserver.New(httpserver.Deps{

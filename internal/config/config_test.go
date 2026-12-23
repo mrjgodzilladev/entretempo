@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
 	"log/slog"
 	"testing"
 )
@@ -52,5 +54,45 @@ func TestLoadRejectsInvalidLogLevel(t *testing.T) {
 		"LOG_LEVEL":    "loud",
 	})); err == nil {
 		t.Fatal("expected error for invalid log level")
+	}
+}
+
+func TestMFAEncryptionKey(t *testing.T) {
+	valid := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
+	cfg, err := Load(env(map[string]string{
+		"DATABASE_URL":       "postgres://localhost/db",
+		"MFA_ENCRYPTION_KEY": valid,
+	}))
+	if err != nil || len(cfg.MFAEncryptionKey) != 32 {
+		t.Fatalf("valid key: len=%d err=%v", len(cfg.MFAEncryptionKey), err)
+	}
+	for _, bad := range []string{"not-base64", base64.StdEncoding.EncodeToString([]byte("short"))} {
+		if _, err := Load(env(map[string]string{
+			"DATABASE_URL":       "postgres://localhost/db",
+			"MFA_ENCRYPTION_KEY": bad,
+		})); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	cfg, err := Load(env(map[string]string{
+		"DATABASE_URL":    "postgres://localhost/db",
+		"TRUSTED_PROXIES": "10.0.0.0/8, 192.168.1.10, 2001:db8::/32",
+	}))
+	if err != nil {
+		t.Fatalf("valid list: %v", err)
+	}
+	if len(cfg.TrustedProxies) != 3 {
+		t.Fatalf("proxies = %v", cfg.TrustedProxies)
+	}
+	for _, bad := range []string{"not-an-ip", "10.0.0.0/99", "2001:db8::/129"} {
+		if _, err := Load(env(map[string]string{
+			"DATABASE_URL":    "postgres://localhost/db",
+			"TRUSTED_PROXIES": bad,
+		})); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
 	}
 }

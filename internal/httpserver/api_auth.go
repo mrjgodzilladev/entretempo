@@ -9,6 +9,12 @@ import (
 
 func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/v1/auth/mfa/verify", s.handleMFAVerify)
+	mux.Handle("GET /api/v1/auth/mfa", s.requireSession(http.HandlerFunc(s.handleMFAStatus)))
+	mux.Handle("POST /api/v1/auth/mfa/enroll", s.requireSession(s.csrf(http.HandlerFunc(s.handleMFAEnroll))))
+	mux.Handle("POST /api/v1/auth/mfa/activate", s.requireSession(s.csrf(http.HandlerFunc(s.handleMFAActivate))))
+	mux.Handle("POST /api/v1/auth/mfa/disable", s.requireSession(s.csrf(http.HandlerFunc(s.handleMFADisable))))
+	mux.Handle("POST /api/v1/auth/mfa/recovery-codes", s.requireSession(s.csrf(http.HandlerFunc(s.handleMFARecoveryCodes))))
 	mux.Handle("POST /api/v1/auth/logout", s.requireSession(s.csrf(http.HandlerFunc(s.handleLogout))))
 	mux.Handle("GET /api/v1/auth/me", s.requireSession(http.HandlerFunc(s.handleMe)))
 	mux.Handle("POST /api/v1/auth/password/change", s.requireSession(s.csrf(http.HandlerFunc(s.handleChangePassword))))
@@ -31,7 +37,35 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := s.auth.Login(r.Context(), in.Email, in.Password, clientIP(r), r.UserAgent())
+	res, err := s.auth.Login(r.Context(), in.Email, in.Password, s.clientIP(r), r.UserAgent())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if res.MFARequired {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"mfa_required": true,
+			"challenge":    res.MFAChallenge,
+		})
+		return
+	}
+	s.setAuthCookies(w, res)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user_id":         res.Session.UserID,
+		"organization_id": res.Session.OrganizationID,
+		"role":            res.Session.Role,
+	})
+}
+
+func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodeJSON[struct {
+		Challenge string `json:"challenge"`
+		Code      string `json:"code"`
+	}](w, r, s.log)
+	if !ok {
+		return
+	}
+	res, err := s.auth.VerifyMFA(r.Context(), in.Challenge, in.Code, s.clientIP(r), r.UserAgent())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -42,6 +76,73 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		"organization_id": res.Session.OrganizationID,
 		"role":            res.Session.Role,
 	})
+}
+
+func (s *Server) handleMFAStatus(w http.ResponseWriter, r *http.Request) {
+	enabled, remaining, err := s.auth.MFAStatus(r.Context(), sessionFrom(r.Context()))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":                  enabled,
+		"recovery_codes_remaining": remaining,
+	})
+}
+
+func (s *Server) handleMFAEnroll(w http.ResponseWriter, r *http.Request) {
+	secret, uri, err := s.auth.EnrollMFA(r.Context(), sessionFrom(r.Context()))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"secret": secret, "otpauth_url": uri})
+}
+
+func (s *Server) handleMFAActivate(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodeJSON[struct {
+		Code string `json:"code"`
+	}](w, r, s.log)
+	if !ok {
+		return
+	}
+	codes, err := s.auth.ActivateMFA(r.Context(), sessionFrom(r.Context()), in.Code)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codes})
+}
+
+func (s *Server) handleMFADisable(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodeJSON[struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}](w, r, s.log)
+	if !ok {
+		return
+	}
+	if err := s.auth.DisableMFA(r.Context(), sessionFrom(r.Context()), in.Password, in.Code); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.writeNoContent(w)
+}
+
+func (s *Server) handleMFARecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodeJSON[struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}](w, r, s.log)
+	if !ok {
+		return
+	}
+	codes, err := s.auth.RegenerateRecoveryCodes(r.Context(), sessionFrom(r.Context()), in.Password, in.Code)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codes})
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +187,7 @@ func (s *Server) handleResetRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.auth.RequestPasswordReset(r.Context(), in.Email, clientIP(r)); err != nil {
+	if err := s.auth.RequestPasswordReset(r.Context(), in.Email, s.clientIP(r)); err != nil {
 		s.fail(w, r, err)
 		return
 	}

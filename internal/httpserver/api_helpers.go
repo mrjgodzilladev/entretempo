@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -42,14 +43,50 @@ func principalFrom(s *identity.Session) *authz.Principal {
 	}
 }
 
-// clientIP never trusts forwarded headers in M2. A trusted-proxy policy is required
-// before honoring X-Forwarded-For.
-func clientIP(r *http.Request) string {
+// clientIP resolves the caller address. Forwarded headers are honored only
+// when the immediate peer is a configured trusted proxy; the chain is walked
+// right to left and the first untrusted hop is the client. A malformed chain
+// falls back to the peer address, never to a client-supplied value.
+func (s *Server) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	remote, err := netip.ParseAddr(host)
 	if err != nil {
 		return r.RemoteAddr
 	}
-	return host
+	remote = remote.Unmap()
+	if !trustedAddr(remote, s.cfg.TrustedProxies) {
+		return remote.String()
+	}
+
+	var hops []string
+	for _, line := range r.Header.Values("X-Forwarded-For") {
+		hops = append(hops, strings.Split(line, ",")...)
+	}
+	client := remote
+	for i := len(hops) - 1; i >= 0; i-- {
+		addr, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			return remote.String()
+		}
+		addr = addr.Unmap()
+		client = addr
+		if !trustedAddr(addr, s.cfg.TrustedProxies) {
+			return addr.String()
+		}
+	}
+	return client.String()
+}
+
+func trustedAddr(a netip.Addr, prefixes []netip.Prefix) bool {
+	for _, p := range prefixes {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 func decodeJSON[T any](w http.ResponseWriter, r *http.Request, log *slog.Logger) (T, bool) {
@@ -120,6 +157,12 @@ func toHTTP(err error) *apperr.Error {
 		return nil
 	case errors.Is(err, identity.ErrInvalidCredentials):
 		return apperr.Unauthorized("invalid credentials")
+	case errors.Is(err, identity.ErrInvalidMFACode):
+		return apperr.Unauthorized("invalid or expired MFA challenge")
+	case errors.Is(err, identity.ErrMFAUnavailable):
+		return apperr.Unavailable("mfa unavailable")
+	case errors.Is(err, identity.ErrMFAAlreadyEnabled), errors.Is(err, identity.ErrMFANotEnabled):
+		return apperr.Conflict("mfa state conflict")
 	case errors.Is(err, identity.ErrRateLimited):
 		return apperr.RateLimited("too many requests")
 	case errors.Is(err, identity.ErrForbidden), errors.Is(err, scheduling.ErrForbidden):
