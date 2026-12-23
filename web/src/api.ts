@@ -137,6 +137,16 @@ export interface Resource {
   active: boolean;
 }
 
+export interface Occurrence {
+  start_local: string;
+  start_at: string;
+}
+
+export interface RecurrenceExpansion {
+  occurrences: Occurrence[];
+  truncated: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -376,6 +386,16 @@ export const assignServiceResource = (serviceId: number, resourceId: number): Pr
   request<void>('/api/v1/admin/service-resources', {
     method: 'POST',
     body: JSON.stringify({ service_id: serviceId, resource_id: resourceId }),
+  });
+
+export const previewRecurrence = (input: {
+  rrule: string;
+  start_local: string;
+  timezone: string;
+}): Promise<RecurrenceExpansion> =>
+  request<RecurrenceExpansion>('/api/v1/admin/recurrence/preview', {
+    method: 'POST',
+    body: JSON.stringify(input),
   });
 
 export const listRules = (providerId: number): Promise<AvailabilityRule[]> =>

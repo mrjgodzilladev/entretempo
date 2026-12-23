@@ -50,6 +50,7 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	route("GET /api/v1/admin/settings", authz.ActionSettingsManage, false, s.handleGetSettings)
 	route("PATCH /api/v1/admin/settings", authz.ActionSettingsManage, true, s.handleUpdateSettings)
 	route("GET /api/v1/admin/availability", authz.ActionBookingRead, false, s.handleAdminAvailability)
+	route("POST /api/v1/admin/recurrence/preview", authz.ActionBookingRead, true, s.handleRecurrencePreview)
 }
 
 func (s *Server) principal(r *http.Request) *authz.Principal {
@@ -609,6 +610,23 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *Server) handleRecurrencePreview(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodeJSON[struct {
+		RRule      string `json:"rrule"`
+		StartLocal string `json:"start_local"`
+		Timezone   string `json:"timezone"`
+	}](w, r, s.log)
+	if !ok {
+		return
+	}
+	out, err := s.sched.RecurrencePreview(r.Context(), s.principal(r), in.RRule, in.StartLocal, in.Timezone)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) handleAdminAvailability(w http.ResponseWriter, r *http.Request) {
