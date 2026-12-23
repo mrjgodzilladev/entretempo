@@ -29,5 +29,7 @@ docs/governance/**/evidence/**/*.dump
 .vscode/
 # browser automation artifacts
 .playwright-mcp/
+web/test-results/
+web/playwright-report/
 # local baseline snapshot (its SHA-256 is recorded in the governance docs)
 docs/governance/ah-gov-003/snapshot/
