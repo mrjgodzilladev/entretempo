@@ -11,7 +11,21 @@ web/dist/
 coverage.out
 *.test
 *.log
+# AH-GOV-003 evidence logs are reviewed and contain no secrets.
+!docs/governance/ah-gov-003/evidence/*.log
+# local operational artifacts
+outbox*.jsonl
+*.dump
+*.pgbench
+# large binary evidence packages stay local; their hashes are documented
+docs/governance/**/snapshot/
+docs/governance/**/delivery/*.zip
+docs/governance/**/evidence/**/*.dump
 # editor/OS
 .DS_Store
 .idea/
 .vscode/
+# browser automation artifacts
+.playwright-mcp/
+# local baseline snapshot (its SHA-256 is recorded in the governance docs)
+docs/governance/ah-gov-003/snapshot/

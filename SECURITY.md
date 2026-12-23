@@ -1,28 +1,39 @@
-# Política de segurança
+# Security policy
 
-## Versões suportadas
+Entretempo is **pre-alpha**. It has not been externally audited and makes no
+claim of production security or legal compliance.
 
-Pré-alpha. Apenas a versão mais recente recebe correções.
+## Supported versions
 
-## Como reportar
+Only the latest revision of the default branch receives fixes.
 
-Não abra issue pública para vulnerabilidades. Use o canal privado indicado pelo
-mantenedor no repositório (a definir antes da publicação) ou contate
-diretamente o proprietário do projeto.
+## Reporting a vulnerability
 
-Inclua: versão, ambiente, passos de reprodução, impacto e, se possível, uma
-prova de conceito.
+**Do not open a public issue.** Use GitHub's private vulnerability reporting
+for the repository once it is published, or contact the owner through the
+private channel published in the repository profile.
 
-## Escopo
+Include: affected version/commit, environment, reproduction steps, impact and,
+if possible, a proof of concept.
 
-- Aplicação, migrações e interface web deste repositório.
-- Não há conformidade declarada com LGPD, GDPR, HIPAA ou outra legislação.
-- Não envie dados pessoais reais em relatos; use dados fictícios.
+## Scope
 
-## Práticas do projeto
+- Application, migrations and web console in this repository.
+- No declared LGPD, GDPR, HIPAA or other legal compliance.
+- Never send real personal data in a report; use fictional data.
 
-- PostgreSQL como único banco; nenhum fallback silencioso para SQLite.
-- Segredos fora do código e dos logs.
-- Sessões e tokens armazenados apenas como hash (a partir das milestones de autenticação).
-- Migrações transacionais e reversíveis.
-- Dependências auditadas antes de cada release.
+## Project practices
+
+- PostgreSQL is the only database; there is no silent SQLite fallback.
+- Secrets stay outside the code and the logs; the logger redacts sensitive keys.
+- Session and booking tokens are stored hashed.
+- Migrations are transactional and reversible.
+- Dependencies are audited before releases (`govulncheck`, `npm audit`).
+- The runtime database role has no superuser and no `BYPASSRLS`.
+
+## Known limitations
+
+No MFA, no trusted-proxy policy, no external penetration test, no manual
+accessibility audit and no final retention policy. See
+`docs/governance/ah-gov-002a/15-M2-READINESS-REPORT.md` and
+`docs/governance/ah-gov-003/07-SECURITY.md`.

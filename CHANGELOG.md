@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes are documented here. Format based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows
+[Semantic Versioning](https://semver.org/) once releases exist. Nothing has
+been released publicly yet.
+
+## [Unreleased]
+
+### Added
+
+- AH-GOV-003: PostgreSQL-enforced cross-tenant foreign keys, occupancy
+  reference checks, one active occupancy per booking/block, booking interval
+  containment and a guarded booking status machine (migration `0008`).
+- Booking lifecycle: completion and no-show with idempotent terminal states,
+  booking detail and audit history for staff, and history for manage-token
+  holders.
+- Organization settings API (`GET`/`PATCH /api/v1/admin/settings`) with
+  validated operational policy.
+- Pagination, status filtering and range limits for the administrative agenda;
+  pagination for customer search.
+- Stable error codes for booking conflict, cancellation window, reschedule
+  limit, idempotency reuse and invalid transition.
+- Functional admin console in the web UI: agenda, booking actions and history,
+  catalog, availability, blocks, settings, diagnostics and customer search.
+- Embedded IANA timezone database in the binary.
+- AH-GOV-003 research, architecture, tests, concurrency, security, benchmark,
+  migration and publication evidence in `docs/governance/ah-gov-003/`.
+- Public development foundation: README, roadmap, changelog, install/API docs,
+  OpenAPI draft, issue templates and a GitHub Actions CI workflow.
+
+### Changed
+
+- Public provider listings no longer expose internal `user_id`.
+- Maximum advance horizon is computed in calendar days, not fixed 24-hour days.
+- Availability rule/exception changes take the provider lock, serializing them
+  with bookings.
+- Raw database connection failures now map to HTTP 503 instead of 500.
+- Customer e-mails are normalized to the parsed address; names, notes, phone,
+  buffers and durations have explicit length/range limits.
+
+### Fixed
+
+- Idempotency request hashes use nanosecond RFC3339 timestamps, so distinct
+  starts inside the same second cannot collide.
+
+## [0.1.0] - internal, not released
+
+M1 foundation and M2 scheduling core delivered under AH-GOV-001, AH-GOV-002
+and AH-GOV-002A. See `docs/governance/` for the reports.

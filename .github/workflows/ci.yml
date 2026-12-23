@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://ah_app:app@127.0.0.1:5432/entretempo?sslmode=disable
+      MIGRATION_DATABASE_URL: postgres://ah_owner:owner@127.0.0.1:5432/entretempo?sslmode=disable
+      TEST_DATABASE_URL: postgres://ah_app:app@127.0.0.1:5432/entretempo_test?sslmode=disable
+      TEST_MIGRATION_URL: postgres://ah_owner:owner@127.0.0.1:5432/entretempo_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Create runtime/owner roles and disposable test database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE ah_owner LOGIN PASSWORD 'owner';
+          CREATE ROLE ah_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+          SQL
+          createdb -h 127.0.0.1 -U postgres -O ah_owner entretempo_test
+
+      - name: Frontend dependencies
+        run: cd web && npm ci
+
+      - name: Static checks
+        run: make lint
+
+      - name: Frontend typecheck and build
+        run: make web
+
+      - name: Go tests (unit + PostgreSQL integration)
+        run: go test -p 1 ./...
+
+      - name: Race detector on concurrency-sensitive packages
+        run: go test -race -p 1 ./internal/scheduling ./internal/identity ./internal/notifications ./internal/database ./internal/httpserver

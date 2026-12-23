@@ -1,35 +1,37 @@
-# Contribuindo
+# Contributing
 
-Estado atual: fundação M1. O produto de agendamento ainda não existe.
+The project is pre-alpha. Small, focused changes with tests are welcome;
+large redesigns should start as an issue.
 
-## Antes de enviar mudanças
+## Before sending a change
 
-1. Leia `docs/architecture/modules.md` e respeite as fronteiras.
-2. `make lint` e `make test` devem passar.
-3. Testes de integração exigem PostgreSQL real: defina `TEST_DATABASE_URL`.
-   **SQLite não substitui PostgreSQL.**
-4. `make ci` roda tudo o que está disponível e informa skips.
+1. Read `docs/ARCHITECTURE.md` and `docs/architecture/modules.md`; respect the
+   module boundaries (`./scripts/check-boundaries.sh`).
+2. `make lint` and `make test` must pass.
+3. Integration tests need a **real PostgreSQL**:
+   `TEST_DATABASE_URL` (runtime role) and `TEST_MIGRATION_URL` (schema owner).
+   **SQLite is not a substitute.**
+4. `make ci` runs everything available and reports every skip explicitly.
+5. New migrations need both `up` and `down` SQL and must pass
+   `go test ./internal/migrate` against a disposable database.
+6. Do not include real customer data, secrets, tokens or personal data in
+   tests, logs or fixtures. Use `example.test` addresses and fictional names.
 
-## Estilo
+## Style
 
-- Go: `gofmt`, erros explícitos, sem `panic` em código de domínio.
-- TypeScript: `strict`, sem `any` implícito.
-- SQL: migrações têm `up` e `down`; nunca destrutivas no mesmo release
-  (expand/contract).
-- Nenhum segredo, token, e-mail ou dado pessoal em logs.
-
-## Migrações
-
-```bash
-# criar migrations/0002_descricao.up.sql e .down.sql
-./bin/appointmenthub migrate up
-./bin/appointmenthub migrate down
-```
-
-Toda migração precisa ser testada em banco vazio e revertida.
+- Go: `gofmt`, explicit errors, no `panic` in domain code.
+- TypeScript: `strict`, no implicit `any`.
+- SQL: reversible migrations; prefer expand/contract for destructive changes.
+- Portuguese or English are both fine in prose; the UI catalog is pt-BR/en.
 
 ## Commits
 
-Convenção proposta (não executada nesta operação): Conventional Commits, por
-exemplo `feat(foundation): add health endpoints`. O repositório ainda não foi
-inicializado e nenhum commit é feito sem autorização do proprietário.
+Conventional Commits, for example `feat(scheduling): enforce occupancy
+reference integrity`. Keep one logical change per commit and explain *why* in
+the body when the diff is not self-evident.
+
+## License of contributions
+
+By contributing you agree that your contribution is licensed under the
+repository license (Apache-2.0, provisional). No contributor license agreement
+is in place yet; this will be revisited before public releases.

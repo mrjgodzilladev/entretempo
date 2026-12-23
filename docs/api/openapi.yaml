@@ -1,0 +1,967 @@
+openapi: 3.1.0
+info:
+  title: Entretempo API
+  version: 0.2.0-draft
+  description: |
+    Draft of the HTTP API implemented by the M2 scheduling core (AH-GOV-003).
+    Instants are RFC 3339. Staff routes use the `ah_session` cookie and, on
+    unsafe methods, the `X-CSRF-Token` header. Manage links use bearer tokens.
+    This is pre-alpha: no availability, security or legal guarantee is implied.
+  license:
+    name: Apache-2.0 (provisional)
+    url: https://www.apache.org/licenses/LICENSE-2.0
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local development
+tags:
+  - name: Foundation
+  - name: Auth
+  - name: Public
+  - name: Admin
+paths:
+  /healthz:
+    get:
+      tags: [Foundation]
+      summary: Liveness
+      responses:
+        '200': { description: Process alive }
+  /readyz:
+    get:
+      tags: [Foundation]
+      summary: Readiness (database and migrations)
+      responses:
+        '200': { description: Ready }
+        '503': { description: Not ready }
+  /api/v1/meta:
+    get:
+      tags: [Foundation]
+      summary: Application metadata
+      responses:
+        '200':
+          description: Metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meta' }
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in and set session/CSRF cookies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: Session established }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the session and clear cookies
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      responses:
+        '204': { description: Logged out }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Current session
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/password/change:
+    post:
+      tags: [Auth]
+      summary: Change the current password
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 12 }
+      responses:
+        '204': { description: Changed }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/password/reset/request:
+    post:
+      tags: [Auth]
+      summary: Request a reset link (same response for unknown accounts)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: Accepted }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/password/reset/confirm:
+    post:
+      tags: [Auth]
+      summary: Consume a reset token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, new_password]
+              properties:
+                token: { type: string }
+                new_password: { type: string, minLength: 12 }
+      responses:
+        '204': { description: Changed }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/users:
+    post:
+      tags: [Auth]
+      summary: Create a team user (admin)
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, role]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 12 }
+                role: { type: string, enum: [admin, professional, reception] }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/users/{id}/role:
+    patch:
+      tags: [Auth]
+      summary: Change a user role (admin)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [admin, professional, reception] }
+      responses:
+        '204': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/users/{id}/status:
+    patch:
+      tags: [Auth]
+      summary: Enable or disable a user (admin)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, disabled] }
+      responses:
+        '204': { description: Updated }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}:
+    get:
+      tags: [Public]
+      summary: Organization identity
+      parameters: [{ $ref: '#/components/parameters/Slug' }]
+      responses:
+        '200':
+          description: Organization
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicOrganization' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}/services:
+    get:
+      tags: [Public]
+      summary: Active services
+      parameters: [{ $ref: '#/components/parameters/Slug' }]
+      responses:
+        '200':
+          description: Services
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ServiceItem' }
+  /api/v1/public/{slug}/providers:
+    get:
+      tags: [Public]
+      summary: Active providers of a service
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - { name: service_id, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Providers (no user_id)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Professional' }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}/availability:
+    get:
+      tags: [Public]
+      summary: Bookable slots for a provider/service and date range
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - { name: service_id, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: provider_id, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Slots
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Availability' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}/bookings:
+    post:
+      tags: [Public]
+      summary: Create a booking
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBookingInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateBookingResult' }
+        '200':
+          description: Idempotent replay (no manage token)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateBookingResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}/manage/{token}:
+    get:
+      tags: [Public]
+      summary: Booking view for a manage token
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - { $ref: '#/components/parameters/Token' }
+      responses:
+        '200':
+          description: Booking
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}/manage/{token}/history:
+    get:
+      tags: [Public]
+      summary: Audit history for a valid manage token
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - { $ref: '#/components/parameters/Token' }
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/HistoryEvent' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}/manage/{token}/cancel:
+    post:
+      tags: [Public]
+      summary: Cancel (honors the organization cancellation window)
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - { $ref: '#/components/parameters/Token' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Booking (idempotent for terminal states)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}/manage/{token}/reschedule:
+    post:
+      tags: [Public]
+      summary: Reschedule and rotate the manage token
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - { $ref: '#/components/parameters/Token' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start]
+              properties:
+                start: { type: string, format: date-time }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Rescheduled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RescheduleResult' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/bookings:
+    get:
+      tags: [Admin]
+      summary: Agenda
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: provider_id, in: query, schema: { type: integer } }
+        - { name: status, in: query, schema: { type: string, enum: [confirmed, cancelled, completed, no_show, rescheduled] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Bookings
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/BookingView' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Admin]
+      summary: Create a booking (staff)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CSRF' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBookingInput' }
+      responses:
+        '201': { description: Created }
+        '200': { description: Replay }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/bookings/{id}:
+    get:
+      tags: [Admin]
+      summary: Booking detail
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ID' }]
+      responses:
+        '200':
+          description: Booking
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingView' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/bookings/{id}/history:
+    get:
+      tags: [Admin]
+      summary: Booking audit trail
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ID' }]
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/HistoryEvent' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/bookings/{id}/cancel:
+    post:
+      tags: [Admin]
+      summary: Cancel (staff bypasses the customer window)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Cancelled or already terminal }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/bookings/{id}/reschedule:
+    post:
+      tags: [Admin]
+      summary: Reschedule (staff)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+        - { $ref: '#/components/parameters/IdempotencyKeyOptional' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start]
+              properties:
+                start: { type: string, format: date-time }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Rescheduled }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/bookings/{id}/transfer:
+    post:
+      tags: [Admin]
+      summary: Transfer to another provider
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider_id]
+              properties:
+                provider_id: { type: integer }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Transferred }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/bookings/{id}/complete:
+    post:
+      tags: [Admin]
+      summary: Complete a started booking
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+      responses:
+        '200': { description: Completed or already completed }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/bookings/{id}/no-show:
+    post:
+      tags: [Admin]
+      summary: Mark a started booking as no-show
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+      responses:
+        '200': { description: Marked or already marked }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/availability:
+    get:
+      tags: [Admin]
+      summary: Staff slot view
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: provider_id, in: query, required: true, schema: { type: integer } }
+        - { name: service_id, in: query, required: true, schema: { type: integer } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Slots }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/professionals:
+    get:
+      tags: [Admin]
+      summary: List providers
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Providers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Professional' }
+    post:
+      tags: [Admin]
+      summary: Create a provider
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name, timezone]
+              properties:
+                display_name: { type: string, maxLength: 200 }
+                timezone: { type: string, example: America/Sao_Paulo }
+                user_id: { type: integer }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/services:
+    get:
+      tags: [Admin]
+      summary: List services
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Services
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ServiceItem' }
+    post:
+      tags: [Admin]
+      summary: Create a service
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, duration_minutes]
+              properties:
+                name: { type: string, maxLength: 200 }
+                duration_minutes: { type: integer, minimum: 1, maximum: 1440 }
+                buffer_before_minutes: { type: integer, minimum: 0, maximum: 1440, default: 0 }
+                buffer_after_minutes: { type: integer, minimum: 0, maximum: 1440, default: 0 }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/service-providers:
+    post:
+      tags: [Admin]
+      summary: Offer a service by a provider (same organization enforced)
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_id, provider_id]
+              properties:
+                service_id: { type: integer }
+                provider_id: { type: integer }
+      responses:
+        '204': { description: Linked }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/availability-rules:
+    get:
+      tags: [Admin]
+      summary: Weekly windows of a provider
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: provider_id, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Rules
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AvailabilityRule' }
+    post:
+      tags: [Admin]
+      summary: Add a weekly window
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider_id, weekday, start_local, end_local]
+              properties:
+                provider_id: { type: integer }
+                weekday: { type: integer, minimum: 0, maximum: 6 }
+                start_local: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+                end_local: { type: string, pattern: '^[0-2][0-9]:[0-5][0-9]$' }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/availability-exceptions:
+    post:
+      tags: [Admin]
+      summary: Add an unavailable or extra window for a date
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider_id, date, kind]
+              properties:
+                provider_id: { type: integer }
+                date: { type: string, format: date }
+                kind: { type: string, enum: [unavailable, extra] }
+                start_local: { type: string }
+                end_local: { type: string }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '204': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/blocks:
+    post:
+      tags: [Admin]
+      summary: Block a provider or the whole organization
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start, end]
+              properties:
+                provider_id: { type: integer, description: omit for a global block }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '201': { description: Created }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/customers:
+    get:
+      tags: [Admin]
+      summary: Search customers
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Customer' }
+  /api/v1/admin/diagnostics:
+    get:
+      tags: [Admin]
+      summary: Outbox and worker snapshot
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Diagnostics
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Diagnostics' }
+  /api/v1/admin/settings:
+    get:
+      tags: [Admin]
+      summary: Organization policy
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+    patch:
+      tags: [Admin]
+      summary: Partial validated update
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingsPatch' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '400': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ah_session
+  parameters:
+    CSRF:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+      description: Must match the ah_csrf cookie.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, maxLength: 200 }
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, maxLength: 200 }
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string }
+    Token:
+      name: token
+      in: path
+      required: true
+      schema: { type: string }
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+    Meta:
+      type: object
+      properties:
+        name: { type: string }
+        tagline: { type: string }
+        version: { type: string }
+        locale: { type: string }
+        locales:
+          type: array
+          items: { type: string }
+    Me:
+      type: object
+      properties:
+        user_id: { type: integer }
+        organization_id: { type: integer }
+        role: { type: string }
+        email: { type: string }
+        provider_id: { type: integer }
+    PublicOrganization:
+      type: object
+      properties:
+        name: { type: string }
+        slug: { type: string }
+        timezone: { type: string }
+        locale: { type: string }
+    ServiceItem:
+      type: object
+      properties:
+        id: { type: integer }
+        organization_id: { type: integer }
+        name: { type: string }
+        duration_minutes: { type: integer }
+        buffer_before_minutes: { type: integer }
+        buffer_after_minutes: { type: integer }
+        active: { type: boolean }
+    Professional:
+      type: object
+      properties:
+        id: { type: integer }
+        organization_id: { type: integer }
+        display_name: { type: string }
+        timezone: { type: string }
+        active: { type: boolean }
+    Slot:
+      type: object
+      properties:
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+    Availability:
+      type: object
+      properties:
+        timezone: { type: string, description: Provider IANA timezone }
+        organization_timezone: { type: string }
+        slots:
+          type: array
+          items: { $ref: '#/components/schemas/Slot' }
+    CreateBookingInput:
+      type: object
+      required: [service_id, provider_id, start, customer_name, customer_email]
+      properties:
+        service_id: { type: integer }
+        provider_id: { type: integer }
+        start: { type: string, format: date-time }
+        customer_name: { type: string, maxLength: 200 }
+        customer_email: { type: string, format: email }
+        customer_phone: { type: string, maxLength: 40 }
+        notes: { type: string, maxLength: 2000 }
+    Booking:
+      type: object
+      properties:
+        id: { type: integer }
+        organization_id: { type: integer }
+        provider_id: { type: integer }
+        service_id: { type: integer }
+        customer_id: { type: integer }
+        start_at: { type: string, format: date-time }
+        end_at: { type: string, format: date-time }
+        status: { type: string, enum: [confirmed, cancelled, completed, no_show, rescheduled] }
+        version: { type: integer }
+        provider_timezone: { type: string }
+    CreateBookingResult:
+      type: object
+      properties:
+        booking: { $ref: '#/components/schemas/Booking' }
+        manage_token: { type: string, description: only on first creation }
+        replayed: { type: boolean }
+    RescheduleResult:
+      type: object
+      properties:
+        booking: { $ref: '#/components/schemas/Booking' }
+        manage_token: { type: string }
+        replayed: { type: boolean }
+    HistoryEvent:
+      type: object
+      properties:
+        id: { type: integer }
+        action: { type: string }
+        actor_kind: { type: string, enum: [user, public, system] }
+        before: {}
+        after: {}
+        created_at: { type: string, format: date-time }
+    BookingView:
+      allOf:
+        - { $ref: '#/components/schemas/Booking' }
+        - type: object
+          properties:
+            customer_name: { type: string }
+            customer_email: { type: string }
+            provider_name: { type: string }
+            service_name: { type: string }
+    Customer:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        phone: { type: string }
+    AvailabilityRule:
+      type: object
+      properties:
+        id: { type: integer }
+        organization_id: { type: integer }
+        provider_id: { type: integer }
+        weekday: { type: integer }
+        start_local: { type: string }
+        end_local: { type: string }
+        active: { type: boolean }
+    Diagnostics:
+      type: object
+      properties:
+        outbox_pending: { type: integer }
+        outbox_dead: { type: integer }
+        oldest_pending: { type: string, format: date-time }
+        worker_last_seen: { type: string, format: date-time }
+    Settings:
+      type: object
+      properties:
+        timezone: { type: string }
+        locale: { type: string, enum: [pt-BR, en] }
+        min_notice_minutes: { type: integer }
+        max_advance_days: { type: integer }
+        slot_increment_minutes: { type: integer }
+        cancel_window_hours: { type: integer }
+        reschedule_limit: { type: integer }
+    SettingsPatch:
+      type: object
+      properties:
+        timezone: { type: string }
+        locale: { type: string, enum: [pt-BR, en] }
+        min_notice_minutes: { type: integer, minimum: 0, maximum: 43200 }
+        max_advance_days: { type: integer, minimum: 1, maximum: 3650 }
+        slot_increment_minutes: { type: integer, minimum: 5, maximum: 1440 }
+        cancel_window_hours: { type: integer, minimum: 0, maximum: 8760 }
+        reschedule_limit: { type: integer, minimum: 0, maximum: 100 }

@@ -1,72 +1,73 @@
-# AppointmentHub
+# Entretempo
 
-Codinome interno de uma plataforma auto-hospedável de agendamentos para
-autônomos e pequenas equipes. **Nome comercial não homologado.**
-`AppointmentHub` é apenas o codinome.
+Self-hostable appointment scheduling for solo professionals and small teams.
 
-> **Estado: M2 (pré-alpha privado).** Existem identidade de equipe, autorização,
-> isolamento por organização, motor de disponibilidade e reservas, bloqueios,
-> cancelamento, reagendamento, transferência, idempotência, outbox e auditoria
-> em nível de API. **Ainda não há** a agenda administrativa visual completa, a
-> página pública final, MFA, integrações externas ou homologação de produção.
-> Nome comercial, identidade visual e licença final não estão homologados.
+> **Naming is not homologated.** *Entretempo* is the working name; the project
+> was previously codenamed *AppointmentHub*. The Go module path and the binary
+> name still use the old codename and will be renamed in a dedicated change.
+
+> **Maturity: pre-alpha (M2, private homologation with caveats).** Identity,
+> authorization, organization isolation, availability, bookings, blocks,
+> cancellation, rescheduling, idempotency, a transactional outbox and an audit
+> trail exist at the API level. There is **no** MFA, external calendar sync,
+> payments, recurring bookings, shared physical resources, production
+> hardening, or public service. **Do not use it with real customer data yet.**
+
+## What works today
+
+- Organizations, team users, roles (`admin`, `professional`, `reception`) and
+  server-side authorization.
+- Session login with hashed sessions, CSRF protection, lockout and rate limits.
+- Row Level Security as defense in depth, plus cross-tenant foreign keys.
+- Weekly availability rules, date exceptions, holidays, buffers, minimum
+  notice, maximum horizon and IANA timezones (including DST gaps and folds).
+- Transactional booking with an occupancy ledger and a PostgreSQL exclusion
+  constraint: overlapping active bookings are impossible at the storage layer.
+- Idempotent creation and rescheduling, cancellation windows, reschedule limits,
+  transfer between professionals, completion and no-show.
+- A functional web console (public booking, manage link, admin agenda, catalog,
+  availability, settings and diagnostics). It is intentionally plain.
+- Transactional outbox with a local synthetic sender (never real e-mail), a
+  worker command, retention tooling, health checks and structured logs.
+
+## What does not exist yet
+
+- Real notification delivery (SMTP, SMS, push) and calendar sync.
+- Payments, recurring bookings, seats, shared rooms/equipment, webhooks.
+- MFA, a trusted-proxy policy, manual accessibility audit, browser E2E suite in CI.
+- Any legal, privacy or security certification. See [SECURITY.md](SECURITY.md).
 
 ## Stack
 
-- **Go 1.27** no backend (monólito modular).
-- **PostgreSQL** como único banco (sem Redis obrigatório).
-- **Svelte 5 + TypeScript estrito** no frontend, compilado com Vite e embutido
-  no binário Go via `go:embed`.
-- **Apache-2.0** como licença pretendida (auditoria de dependências em andamento).
+- **Go 1.27** modular monolith.
+- **PostgreSQL 15+** as the only database (the lab used 18.x; no SQLite fallback).
+- **Svelte 5 + strict TypeScript**, built with Vite and embedded in the Go binary.
 
-## Estrutura
+## Quick start
 
-```
-cmd/appointmenthub/     entrada da aplicação (serve, migrate, version)
-internal/config/        configuração por ambiente, validada
-internal/apperr/        erros de aplicação seguros para o cliente
-internal/logging/       logs JSON com redaction de segredos
-internal/i18n/          catálogos pt-BR/en e resolução de locale
-internal/health/        liveness e readiness
-internal/database/      pool PostgreSQL
-internal/migrate/       runner de migrações transacional com advisory lock
-internal/httpserver/    rotas, middlewares e respostas
-migrations/             SQL versionado (up/down)
-web/                    Svelte + TypeScript estrito
-deploy/compose.dev.yml  PostgreSQL de desenvolvimento
-scripts/                CI local e checagem de fronteiras
-docs/architecture/      contratos de módulos
-```
-
-## Requisitos
-
-- Go 1.27+
-- Node 20+ e npm
-- PostgreSQL 15+ (a versão mínima oficial será fixada após validação; o
-  laboratório usou 18.7)
-
-## Início rápido
+Requirements: Go 1.27+, Node 20+ and npm, PostgreSQL 15+.
 
 ```bash
-# 1. PostgreSQL local (Podman; Docker Compose equivalente em deploy/)
-podman run -d --rm --name ah-dev-pg \
-  -e POSTGRES_PASSWORD=appointmenthub -e POSTGRES_DB=appointmenthub \
+# 1. PostgreSQL (Podman; an equivalent Compose file is in deploy/)
+podman run -d --rm --name et-dev-pg \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=entretempo \
   -p 127.0.0.1:5432:5432 docker.io/library/postgres:18-alpine
 
-# 2. Configuração
+# 2. Configuration
 cp .env.example .env
-export DATABASE_URL='postgres://appointmenthub:appointmenthub@127.0.0.1:5432/appointmenthub?sslmode=disable'
+export DATABASE_URL='postgres://ah_app:app@127.0.0.1:5432/entretempo?sslmode=disable'
+export MIGRATION_DATABASE_URL='postgres://ah_owner:owner@127.0.0.1:5432/entretempo?sslmode=disable'
 
-# 3. Dependências e build
+# 3. Frontend dependencies and build
 make web-install
 make build
 
-# 4. Papéis de banco e migrações
-#    Runtime (ah_app) sem superuser/BYPASSRLS; migrações como owner (ah_owner).
-./scripts/bootstrap-db.sh   # requer psql e ADMIN_DATABASE_URL
+# 4. Roles and migrations (the runtime role is not a superuser)
+ADMIN_DATABASE_URL='postgres://postgres:postgres@127.0.0.1:5432/entretempo?sslmode=disable' \
+OWNER_PASSWORD=owner APP_PASSWORD=app ./scripts/bootstrap-db.sh
 ./bin/appointmenthub migrate up
 
-# 5. Primeiro admin (uma vez) e execução
+# 5. First admin (once), then run
 BOOTSTRAP_ORG_NAME='Minha Org' BOOTSTRAP_ORG_SLUG='minha-org' \
 BOOTSTRAP_ADMIN_EMAIL='admin@example.test' BOOTSTRAP_ADMIN_PASSWORD='troque-esta-senha' \
   ./bin/appointmenthub bootstrap
@@ -74,55 +75,58 @@ BOOTSTRAP_ADMIN_EMAIL='admin@example.test' BOOTSTRAP_ADMIN_PASSWORD='troque-esta
 # http://127.0.0.1:8080
 ```
 
-## Configuração
+More detail in [docs/INSTALL.md](docs/INSTALL.md).
 
-| Variável | Obrigatória | Default | Descrição |
-|---|---|---|---|
-| `DATABASE_URL` | sim | — | URL `postgres://` ou `postgresql://` |
-| `APP_ADDR` | não | `:8080` | endereço HTTP |
-| `APP_ENV` | não | `development` | ambiente lógico |
-| `APP_DEFAULT_LOCALE` | não | `pt-BR` | `pt-BR` ou `en` |
-| `LOG_LEVEL` | não | `info` | `debug`, `info`, `warn`, `error` |
-| `APP_VERSION` | não | `dev` | versão exibida; `-ldflags` tem precedência |
-| `TEST_DATABASE_URL` | só em testes | — | PostgreSQL descartável para integração |
-
-Segredos nunca são logados; o logger redige chaves como `password`, `token`,
-`secret`, `authorization`, `cookie` e mascara e-mails.
-
-## Comandos
+## Testing
 
 ```bash
-make build          # frontend + binário
-make test           # testes unitários
-make integration    # requer TEST_DATABASE_URL (PostgreSQL real)
-make lint           # gofmt + go vet
-make ci             # CI local (skips são reportados, nunca silenciosos)
-make migrate-up
-make migrate-down
-make migrate-status
+make test          # unit tests
+make integration   # requires TEST_DATABASE_URL (real PostgreSQL)
+make lint
+make ci            # reports skips, never hides them
 ```
 
-**SQLite não é suportado.** Os testes de integração são pulados com mensagem
-explícita se `TEST_DATABASE_URL` não estiver definido.
+Integration tests require both `TEST_DATABASE_URL` (runtime role) and
+`TEST_MIGRATION_URL` (schema owner). **SQLite is not a substitute.** The
+migration test creates and drops schemas in that disposable database.
 
-## Endpoints da fundação
+## Repository layout
 
-- `GET /healthz` — processo vivo.
-- `GET /readyz` — banco acessível e migrações em dia (503 se não).
-- `GET /api/v1/meta` — nome, versão, locale e catálogo de locales.
-- `GET /` — interface Svelte mínima.
+```
+cmd/appointmenthub/     application entry point (serve, migrate, bootstrap, worker, retention)
+internal/config/        validated environment configuration
+internal/apperr/        stable, safe client error envelope
+internal/logging/       JSON logs with secret redaction
+internal/i18n/          pt-BR/en catalogs
+internal/health/        liveness and readiness
+internal/database/      PostgreSQL pool and tenant context
+internal/migrate/       transactional migration runner with advisory lock
+internal/identity/      authentication, sessions, rate limits
+internal/scheduling/    availability engine, bookings, occupancy, admin services
+internal/notifications/ transactional outbox and synthetic sender
+internal/retention/     operator-run purge of expired operational data
+internal/httpserver/    routes, middleware and handlers
+migrations/             versioned SQL (up/down)
+web/                    Svelte + strict TypeScript console
+docs/                   architecture, API, install and governance evidence
+deploy/compose.dev.yml  development PostgreSQL
+scripts/                local CI and boundary checks
+```
 
-## Documentação
+## Documentation
 
-- `docs/architecture/modules.md` — módulos, fronteiras e regras de dependência.
-- `docs/governance/ah-gov-001/` — operação de fundação, relatórios e evidências.
-- `docs/governance/phase-zero/` — pesquisa, PRD, ADRs e provas da fase zero.
+- [docs/INSTALL.md](docs/INSTALL.md) — installation and operations.
+- [docs/API.md](docs/API.md) and [docs/api/openapi.yaml](docs/api/openapi.yaml) — HTTP API.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/architecture/modules.md](docs/architecture/modules.md).
+- [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md).
+- `docs/governance/` — Phase Zero, AH-GOV-001, AH-GOV-002, AH-GOV-002A and AH-GOV-003 reports and evidence.
 
-## Segurança
+## Security
 
-Ver `SECURITY.md`. Não há declaração de conformidade com LGPD, GDPR ou qualquer
-outra legislação.
+Read [SECURITY.md](SECURITY.md). There is no declared LGPD, GDPR, HIPAA or any
+other legal compliance, and no external security audit.
 
-## Licença
+## License
 
-Apache-2.0 (pretendida). Ver `LICENSE`.
+Apache-2.0 is the intended license, subject to the owner's legal audit. See
+[LICENSE](LICENSE).

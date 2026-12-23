@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/mrjgodzilladev/entretempo/security/policy
+    about: Report vulnerabilities privately; never in a public issue.
+  - name: Governance and evidence
+    url: https://github.com/mrjgodzilladev/entretempo/tree/main/docs/governance
+    about: Read the operation reports before proposing large changes.

@@ -1,0 +1,30 @@
+name: Feature request
+description: Propose a capability or a product decision
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who is in pain, and why now?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should happen. Include alternatives if you considered any.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [scheduling core, availability, booking lifecycle, API, web UI, operations, security, docs, other]
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Research, user quotes, competitor behavior or data. Do not include personal data.
