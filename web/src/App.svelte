@@ -51,6 +51,10 @@
   let rescheduleStart = $state('');
   let adminServices = $state<api.ServiceItem[]>([]);
   let adminProviders = $state<api.Professional[]>([]);
+  let adminResources = $state<api.Resource[]>([]);
+  let newResourceName = $state('Sala 1');
+  let newResourceKind = $state('room');
+  let assignResource = $state('');
   let newServiceName = $state('Consulta 45');
   let newServiceDuration = $state(45);
   let newProfName = $state('Profissional Exemplo');
@@ -323,11 +327,13 @@
     new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
   const refreshCatalog = async (): Promise<void> => {
-    const [svcList, profList] = await Promise.all([api.listServices(), api.listProfessionals()]);
+    const [svcList, profList, resList] = await Promise.all([api.listServices(), api.listProfessionals(), api.listResources()]);
     adminServices = svcList ?? [];
     adminProviders = profList ?? [];
+    adminResources = resList ?? [];
     if (!assignService && adminServices[0]) assignService = String(adminServices[0].id);
     if (!assignProvider && adminProviders[0]) assignProvider = String(adminProviders[0].id);
+    if (!assignResource && adminResources[0]) assignResource = String(adminResources[0].id);
     if (!ruleProvider && adminProviders[0]) ruleProvider = String(adminProviders[0].id);
   };
   const refreshSelected = async (): Promise<void> => {
@@ -392,6 +398,20 @@
       if (!assignService || !assignProvider) return;
       await api.assignServiceProvider(Number(assignService), Number(assignProvider));
       notice = t(locale, 'assign');
+    });
+
+  const createResourceAction = () =>
+    guard(async () => {
+      await api.createResource({ name: newResourceName, kind: newResourceKind });
+      await refreshCatalog();
+      notice = t(locale, 'create');
+    });
+
+  const assignResourceAction = () =>
+    guard(async () => {
+      if (!assignService || !assignResource) return;
+      await api.assignServiceResource(Number(assignService), Number(assignResource));
+      notice = t(locale, 'assignResource');
     });
 
   const loadRulesAction = () =>
@@ -699,6 +719,29 @@
           </select>
         </label>
         <button onclick={assignAction}>{t(locale, 'assign')}</button>
+      </div>
+      <div class="row">
+        <label>{t(locale, 'newResource')}<input bind:value={newResourceName} /></label>
+        <label>
+          {t(locale, 'kind')}
+          <select bind:value={newResourceKind}>
+            <option value="room">room</option>
+            <option value="equipment">equipment</option>
+            <option value="other">other</option>
+          </select>
+        </label>
+        <button onclick={createResourceAction}>{t(locale, 'create')}</button>
+      </div>
+      <div class="row">
+        <label>
+          {t(locale, 'resource')}
+          <select bind:value={assignResource}>
+            {#each adminResources as item (item.id)}
+              <option value={String(item.id)}>{item.id} · {item.name} · {item.kind}</option>
+            {/each}
+          </select>
+        </label>
+        <button onclick={assignResourceAction}>{t(locale, 'assignResource')}</button>
       </div>
 
       <h3>{t(locale, 'availability')}</h3>

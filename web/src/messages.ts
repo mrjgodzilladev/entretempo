@@ -107,6 +107,9 @@ const ptBR = {
   previous: 'Anterior',
   next: 'Próximo',
   exportIcs: 'Exportar .ics',
+  newResource: 'Novo recurso',
+  resource: 'Recurso',
+  assignResource: 'Vincular recurso',
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -218,6 +221,9 @@ const en: Record<MessageKey, string> = {
   previous: 'Previous',
   next: 'Next',
   exportIcs: 'Export .ics',
+  newResource: 'New resource',
+  resource: 'Resource',
+  assignResource: 'Assign resource',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = {

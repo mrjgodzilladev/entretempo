@@ -129,6 +129,14 @@ export interface AvailabilityRule {
   active: boolean;
 }
 
+export interface Resource {
+  id: number;
+  organization_id: number;
+  name: string;
+  kind: string;
+  active: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -357,6 +365,18 @@ export const listProfessionals = (): Promise<Professional[]> =>
 
 export const listServices = (): Promise<ServiceItem[]> =>
   request<ServiceItem[]>('/api/v1/admin/services');
+
+export const listResources = (): Promise<Resource[]> =>
+  request<Resource[]>('/api/v1/admin/resources');
+
+export const createResource = (input: { name: string; kind: string }): Promise<Resource> =>
+  request<Resource>('/api/v1/admin/resources', { method: 'POST', body: JSON.stringify(input) });
+
+export const assignServiceResource = (serviceId: number, resourceId: number): Promise<void> =>
+  request<void>('/api/v1/admin/service-resources', {
+    method: 'POST',
+    body: JSON.stringify({ service_id: serviceId, resource_id: resourceId }),
+  });
 
 export const listRules = (providerId: number): Promise<AvailabilityRule[]> =>
   request<AvailabilityRule[]>(`/api/v1/admin/availability-rules?provider_id=${providerId}`);

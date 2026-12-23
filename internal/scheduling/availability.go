@@ -201,6 +201,34 @@ func (e *Engine) Slots(
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+
+	// Shared resources required by the service compete with provider time.
+	resourceIDs, err := requiredResourceIDs(ctx, q, orgID, serviceID)
+	if err != nil {
+		return nil, err
+	}
+	if len(resourceIDs) > 0 {
+		rows, err := q.Query(ctx, `SELECT lower(during), upper(during) FROM resource_occupancy
+			WHERE organization_id=$1 AND resource_id = ANY($2) AND released_at IS NULL
+			  AND during && tstzrange($3, $4, '[)')
+			  AND ($5::bigint IS NULL OR booking_id IS DISTINCT FROM $5)`,
+			orgID, resourceIDs, rangeStart, rangeEnd, excludeBookingID)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var start, end time.Time
+			if err := rows.Scan(&start, &end); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			busy = append(busy, Interval{Start: start, End: end})
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
 	busy = Merge(busy)
 
 	durationD := time.Duration(duration) * time.Minute

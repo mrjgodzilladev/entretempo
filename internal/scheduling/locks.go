@@ -44,3 +44,29 @@ func LockProvidersAscending(ctx context.Context, tx pgx.Tx, orgID int64, provide
 	}
 	return nil
 }
+
+// resourceLockBase separates the resource lock namespace from provider locks,
+// so a resource id can never collide with a provider id.
+const resourceLockBase int64 = 1_000_000_000
+
+// LockResourcesAscending takes exclusive advisory locks for resources in
+// ascending order. It must be called after the provider lock.
+func LockResourcesAscending(ctx context.Context, tx pgx.Tx, orgID int64, resourceIDs []int64) error {
+	ids := append([]int64(nil), resourceIDs...)
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	var last int64 = -1
+	for _, id := range ids {
+		if id == last {
+			continue
+		}
+		last = id
+		key := resourceLockBase + id
+		if key > int64(^uint32(0)>>1) {
+			return ErrInvalidInput
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int, $2::int)`, orgID, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
