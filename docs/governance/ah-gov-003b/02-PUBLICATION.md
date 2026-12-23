@@ -42,16 +42,40 @@ was intentionally not rewritten.
 
 | Condition | State |
 |---|---|
-| Final audit satisfactory | pending the post-push rerun |
+| Final audit satisfactory | **PASS** (`evidence/04-final-audit.log`: no real credential pattern, 569 tracked files) |
 | Licensing confirmed | technical review done (`01-LICENSE-REVIEW.md`); legal counsel still recommended |
-| CI green | run `51421280873` succeeded |
-| No sensitive content in history | confirmed by the audit |
+| CI green | runs `51421280873` and `51422378113` succeeded on `main` |
+| No sensitive content in history | **PASS** by the audit above |
 
-The repository stays private until the final audit is recorded. No deploy and
-no public service is involved.
+All conditions were met before the visibility change. The repository then
+became public (section 6). No deploy and no public service is involved.
 
 ## 5. Repository settings after publication
 
-Planned: private vulnerability reporting, Dependabot alerts, secret scanning/
-push protection where GitHub offers them for free, and a `main` ruleset that
-requires the CI check. No paid feature is enabled without approval.
+Applied on 2026-12-23:
+
+- private vulnerability reporting: **enabled**;
+- secret scanning and push protection: **enabled** (free for public repos);
+- Dependabot alerts and security updates: **enabled**;
+- topics: `scheduling`, `go`, `postgresql`, `svelte`, `self-hosted`,
+  `appointment-scheduling`;
+- ruleset `main-protection` (id 30358636): block branch deletion and
+  non-fast-forward pushes on `main`;
+- `.github/dependabot.yml`: weekly Go/npm groups, monthly Actions updates.
+
+Not enabled (would need approval or a paid feature): secret-scanning validity
+checks and non-provider patterns, branch rules requiring PR review.
+
+## 6. Outcome
+
+The repository was created private, the audited history was pushed, CI was
+fixed and passed, and the four conditions were met. It was then made public:
+
+```
+gh repo edit mrjgodzilladev/entretempo --visibility public \
+  --accept-visibility-change-consequences
+→ visibility PUBLIC
+```
+
+Source publication is **done**. Service publication remains **NO-GO**: no
+deploy, no running public instance.
