@@ -9,6 +9,15 @@
   let me = $state<api.Me | null>(null);
   let email = $state('admin@bench.test');
   let password = $state('');
+  let mfaChallenge = $state('');
+  let mfaCode = $state('');
+  let mfaInfo = $state<api.MFAStatus | null>(null);
+  let mfaSecret = $state('');
+  let mfaUri = $state('');
+  let mfaActivateCode = $state('');
+  let mfaRecoveryCodes = $state<string[]>([]);
+  let mfaPassword = $state('');
+  let mfaManageCode = $state('');
 
   let orgSlug = $state('bench-a');
   let services = $state<api.ServiceItem[]>([]);
@@ -91,14 +100,68 @@
 
   const doLogin = () =>
     guard(async () => {
-      await api.login(email, password);
+      const res = await api.login(email, password);
+      if (res.mfa_required) {
+        mfaChallenge = res.challenge ?? '';
+        mfaCode = '';
+        notice = t(locale, 'mfaCode');
+        return;
+      }
       me = await api.me();
+    });
+
+  const doVerifyMfa = () =>
+    guard(async () => {
+      await api.verifyMfa(mfaChallenge, mfaCode);
+      mfaChallenge = '';
+      mfaCode = '';
+      me = await api.me();
+    });
+
+  const loadMfaStatus = () =>
+    guard(async () => {
+      mfaInfo = await api.mfaStatus();
+    });
+
+  const enrollMfaAction = () =>
+    guard(async () => {
+      const res = await api.enrollMfa();
+      mfaSecret = res.secret;
+      mfaUri = res.otpauth_url;
+      mfaRecoveryCodes = [];
+    });
+
+  const activateMfaAction = () =>
+    guard(async () => {
+      const res = await api.activateMfa(mfaActivateCode);
+      mfaRecoveryCodes = res.recovery_codes;
+      mfaActivateCode = '';
+      mfaInfo = await api.mfaStatus();
+    });
+
+  const disableMfaAction = () =>
+    guard(async () => {
+      await api.disableMfa(mfaPassword, mfaManageCode);
+      mfaPassword = '';
+      mfaManageCode = '';
+      mfaRecoveryCodes = [];
+      mfaInfo = await api.mfaStatus();
+    });
+
+  const regenerateCodesAction = () =>
+    guard(async () => {
+      const res = await api.regenerateRecoveryCodes(mfaPassword, mfaManageCode);
+      mfaRecoveryCodes = res.recovery_codes;
+      mfaInfo = await api.mfaStatus();
     });
 
   const doLogout = () =>
     guard(async () => {
       await api.logout();
       me = null;
+      mfaChallenge = '';
+      mfaInfo = null;
+      mfaRecoveryCodes = [];
     });
 
   const loadCatalog = () =>
@@ -354,6 +417,12 @@
         <label>{t(locale, 'password')}<input type="password" bind:value={password} autocomplete="current-password" /></label>
         <button onclick={doLogin}>{t(locale, 'login')}</button>
       </div>
+      {#if mfaChallenge}
+        <div class="row">
+          <label>{t(locale, 'mfaCode')}<input inputmode="numeric" autocomplete="one-time-code" bind:value={mfaCode} /></label>
+          <button onclick={doVerifyMfa}>{t(locale, 'verify')}</button>
+        </div>
+      {/if}
     {/if}
   </section>
 
@@ -622,6 +691,40 @@
           <li>{t(locale, 'worker')}: <span class="mono">{diagnostics.worker_last_seen ?? '—'}</span></li>
         </ul>
       {/if}
+
+      <h3>{t(locale, 'mfa')}</h3>
+      <div class="row">
+        <button onclick={loadMfaStatus}>{t(locale, 'refresh')}</button>
+        <button onclick={enrollMfaAction}>{t(locale, 'enrollMfa')}</button>
+      </div>
+      {#if mfaInfo}
+        <p class="muted">
+          {mfaInfo.enabled ? t(locale, 'mfaEnabled') : t(locale, 'mfaDisabled')} ·
+          {t(locale, 'recoveryRemaining')}: <span class="mono">{mfaInfo.recovery_codes_remaining}</span>
+        </p>
+      {/if}
+      {#if mfaSecret}
+        <p class="mono">{t(locale, 'mfaSecret')}: {mfaSecret}</p>
+        <p class="mono">{t(locale, 'mfaUri')}: {mfaUri}</p>
+        <div class="row">
+          <label>{t(locale, 'mfaCode')}<input inputmode="numeric" bind:value={mfaActivateCode} /></label>
+          <button onclick={activateMfaAction}>{t(locale, 'activateMfa')}</button>
+        </div>
+      {/if}
+      {#if mfaRecoveryCodes.length > 0}
+        <p class="notice">{t(locale, 'mfaShowOnce')}</p>
+        <ul class="admin-list">
+          {#each mfaRecoveryCodes as code}
+            <li class="mono">{code}</li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="row">
+        <label>{t(locale, 'mfaPassword')}<input type="password" autocomplete="current-password" bind:value={mfaPassword} /></label>
+        <label>{t(locale, 'mfaCode')}<input inputmode="numeric" bind:value={mfaManageCode} /></label>
+        <button onclick={disableMfaAction}>{t(locale, 'disableMfa')}</button>
+        <button onclick={regenerateCodesAction}>{t(locale, 'regenerateCodes')}</button>
+      </div>
 
       <h3>{t(locale, 'customers')}</h3>
       <div class="row">

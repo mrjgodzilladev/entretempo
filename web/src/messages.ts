@@ -85,6 +85,21 @@ const ptBR = {
   rescheduleTo: 'Novo início (RFC3339)',
   historyEmpty: 'Sem eventos.',
   globalBlock: 'Global (todos)',
+  mfa: 'Autenticação multifator',
+  mfaCode: 'Código MFA',
+  verify: 'Verificar',
+  mfaEnabled: 'MFA ativado',
+  mfaDisabled: 'MFA desativado',
+  enrollMfa: 'Iniciar inscrição MFA',
+  activateMfa: 'Ativar MFA',
+  recoveryCodes: 'Códigos de recuperação',
+  disableMfa: 'Desativar MFA',
+  regenerateCodes: 'Regenerar códigos',
+  recoveryRemaining: 'Códigos restantes',
+  mfaSecret: 'Segredo TOTP',
+  mfaUri: 'URI otpauth',
+  mfaPassword: 'Senha atual',
+  mfaShowOnce: 'Estes códigos são exibidos uma única vez. Guarde-os.',
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -174,6 +189,21 @@ const en: Record<MessageKey, string> = {
   rescheduleTo: 'New start (RFC3339)',
   historyEmpty: 'No events.',
   globalBlock: 'Global (everyone)',
+  mfa: 'Multi-factor authentication',
+  mfaCode: 'MFA code',
+  verify: 'Verify',
+  mfaEnabled: 'MFA enabled',
+  mfaDisabled: 'MFA disabled',
+  enrollMfa: 'Start MFA enrollment',
+  activateMfa: 'Activate MFA',
+  recoveryCodes: 'Recovery codes',
+  disableMfa: 'Disable MFA',
+  regenerateCodes: 'Regenerate codes',
+  recoveryRemaining: 'Recovery codes remaining',
+  mfaSecret: 'TOTP secret',
+  mfaUri: 'otpauth URI',
+  mfaPassword: 'Current password',
+  mfaShowOnce: 'These codes are shown only once. Store them safely.',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = {

@@ -178,12 +178,52 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const fetchMeta = (): Promise<Meta> => request<Meta>('/api/v1/meta');
 export const fetchReady = (): Promise<HealthReport> => request<HealthReport>('/readyz');
 
-export async function login(email: string, password: string): Promise<void> {
-  await request('/api/v1/auth/login', {
+export interface LoginResult {
+  mfa_required?: boolean;
+  challenge?: string;
+  user_id?: number;
+  organization_id?: number;
+  role?: string;
+}
+
+export interface MFAStatus {
+  enabled: boolean;
+  recovery_codes_remaining: number;
+}
+
+export async function login(email: string, password: string): Promise<LoginResult> {
+  return request<LoginResult>('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
 }
+
+export async function verifyMfa(challenge: string, code: string): Promise<void> {
+  await request('/api/v1/auth/mfa/verify', {
+    method: 'POST',
+    body: JSON.stringify({ challenge, code }),
+  });
+}
+
+export const mfaStatus = (): Promise<MFAStatus> => request<MFAStatus>('/api/v1/auth/mfa');
+
+export const enrollMfa = (): Promise<{ secret: string; otpauth_url: string }> =>
+  request('/api/v1/auth/mfa/enroll', { method: 'POST' });
+
+export const activateMfa = (code: string): Promise<{ recovery_codes: string[] }> =>
+  request('/api/v1/auth/mfa/activate', { method: 'POST', body: JSON.stringify({ code }) });
+
+export const disableMfa = (password: string, code: string): Promise<void> =>
+  request<void>('/api/v1/auth/mfa/disable', {
+    method: 'POST',
+    body: JSON.stringify({ password, code }),
+  });
+
+export const regenerateRecoveryCodes = (password: string, code: string): Promise<{ recovery_codes: string[] }> =>
+  request('/api/v1/auth/mfa/recovery-codes', {
+    method: 'POST',
+    body: JSON.stringify({ password, code }),
+  });
 
 export async function logout(): Promise<void> {
   await request('/api/v1/auth/logout', {
