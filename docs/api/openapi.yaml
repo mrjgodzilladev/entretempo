@@ -42,10 +42,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Meta' }
+  /metrics:
+    get:
+      tags: [Foundation]
+      summary: Prometheus metrics (only when METRICS_TOKEN is configured)
+      security: [{ metricsBearer: [] }]
+      responses:
+        '200': { description: Prometheus text exposition }
+        '401': { $ref: '#/components/responses/Error' }
   /api/v1/auth/login:
     post:
       tags: [Auth]
-      summary: Log in and set session/CSRF cookies
+      summary: Log in; returns a session or, with MFA enabled, a short-lived challenge
       requestBody:
         required: true
         content:
@@ -57,9 +65,40 @@ paths:
                 email: { type: string, format: email }
                 password: { type: string }
       responses:
-        '200': { description: Session established }
+        '200':
+          description: 'Session cookies set, or {mfa_required: true, challenge} with no cookies'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mfa_required: { type: boolean }
+                  challenge: { type: string }
+                  user_id: { type: integer }
+                  organization_id: { type: integer }
+                  role: { type: string }
         '401': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/mfa/verify:
+    post:
+      tags: [Auth]
+      summary: Exchange an MFA challenge plus TOTP or recovery code for a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge, code]
+              properties:
+                challenge: { type: string }
+                code: { type: string }
+      responses:
+        '200': { description: Session cookies set }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /api/v1/auth/logout:
     post:
       tags: [Auth]
@@ -81,6 +120,98 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/mfa:
+    get:
+      tags: [Auth]
+      summary: MFA status of the current user
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  recovery_codes_remaining: { type: integer }
+  /api/v1/auth/mfa/enroll:
+    post:
+      tags: [Auth]
+      summary: Create a pending TOTP secret (returned once)
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      responses:
+        '200':
+          description: Secret and otpauth URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret: { type: string }
+                  otpauth_url: { type: string }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/mfa/activate:
+    post:
+      tags: [Auth]
+      summary: Confirm the first TOTP code and receive recovery codes once
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: Recovery codes (shown once)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recovery_codes:
+                    type: array
+                    items: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/mfa/disable:
+    post:
+      tags: [Auth]
+      summary: Disable MFA after password + factor reauthentication
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReauthInput' }
+      responses:
+        '204': { description: Disabled; other sessions revoked }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/auth/mfa/recovery-codes:
+    post:
+      tags: [Auth]
+      summary: Regenerate recovery codes after reauthentication
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/CSRF' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReauthInput' }
+      responses:
+        '200': { description: New recovery codes (shown once) }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /api/v1/auth/password/change:
     post:
       tags: [Auth]
@@ -313,6 +444,20 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/HistoryEvent' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/public/{slug}/manage/{token}/booking.ics:
+    get:
+      tags: [Public]
+      summary: Export the booking as an iCalendar VEVENT (no RRULE)
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - { $ref: '#/components/parameters/Token' }
+      responses:
+        '200':
+          description: iCalendar object
+          content:
+            text/calendar:
+              schema: { type: string }
         '404': { $ref: '#/components/responses/Error' }
   /api/v1/public/{slug}/manage/{token}/cancel:
     post:
@@ -566,6 +711,28 @@ paths:
       responses:
         '201': { description: Created }
         '400': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/professionals/{id}:
+    patch:
+      tags: [Admin]
+      summary: Update a provider under its advisory lock
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string, maxLength: 200 }
+                timezone: { type: string }
+                active: { type: boolean }
+      responses:
+        '200': { description: Updated }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/v1/admin/services:
     get:
       tags: [Admin]
@@ -599,6 +766,30 @@ paths:
       responses:
         '201': { description: Created }
         '400': { $ref: '#/components/responses/Error' }
+  /api/v1/admin/services/{id}:
+    patch:
+      tags: [Admin]
+      summary: Update a service under the organization lock
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ID' }
+        - { $ref: '#/components/parameters/CSRF' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 200 }
+                duration_minutes: { type: integer, minimum: 1, maximum: 1440 }
+                buffer_before_minutes: { type: integer, minimum: 0, maximum: 1440 }
+                buffer_after_minutes: { type: integer, minimum: 0, maximum: 1440 }
+                active: { type: boolean }
+      responses:
+        '200': { description: Updated }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/v1/admin/service-providers:
     post:
       tags: [Admin]
@@ -761,6 +952,10 @@ components:
       type: apiKey
       in: cookie
       name: ah_session
+    metricsBearer:
+      type: http
+      scheme: bearer
+      description: Value of METRICS_TOKEN.
   parameters:
     CSRF:
       name: X-CSRF-Token
@@ -829,6 +1024,12 @@ components:
         role: { type: string }
         email: { type: string }
         provider_id: { type: integer }
+    ReauthInput:
+      type: object
+      required: [password, code]
+      properties:
+        password: { type: string }
+        code: { type: string, description: TOTP code or one-time recovery code }
     PublicOrganization:
       type: object
       properties:

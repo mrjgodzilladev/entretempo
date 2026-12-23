@@ -65,6 +65,22 @@ jobs:
       - name: Frontend typecheck and build
         run: make web
 
+      - name: OpenAPI consistency
+        run: |
+          python3 -m pip install --user pyyaml==6.0.2
+          ./scripts/check-openapi.py
+
+      - name: Secret scan
+        run: ./scripts/check-secrets.sh
+
+      - name: Dependency audit (Go)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+      - name: Dependency audit (npm)
+        run: cd web && npm audit --audit-level=high
+
       - name: Go tests (unit + PostgreSQL integration)
         run: go test -p 1 ./...
 
