@@ -9,6 +9,10 @@ been released publicly yet.
 
 ### Added
 
+- AH-GOV-003B: owner homologated AH-GOV-003A with caveats, decided the name
+  **Entretempo** and adopted Apache-2.0 after a license compatibility review.
+- `NOTICE` with third-party attributions.
+
 - AH-GOV-003A: experimental TOTP MFA (RFC 6238) with AES-GCM secret storage,
   hashed one-time recovery codes, replay counter, attempt limit, rate limiting,
   audit and reauthentication; migration `0009`.

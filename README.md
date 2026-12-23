@@ -2,9 +2,9 @@
 
 Self-hostable appointment scheduling for solo professionals and small teams.
 
-> **Naming is not homologated.** *Entretempo* is the working name; the project
-> was previously codenamed *AppointmentHub*. The Go module path and the binary
-> name still use the old codename and will be renamed in a dedicated change.
+> **Name decided 2026-12-23:** *Entretempo*. The project was previously
+> codenamed *AppointmentHub*. The Go module path and the binary name still use
+> the old codename and will be renamed in a dedicated change.
 
 > **Maturity: pre-alpha (M2, private homologation with caveats).** Identity,
 > authorization, organization isolation, availability, bookings, blocks,
@@ -137,5 +137,8 @@ other legal compliance, and no external security audit.
 
 ## License
 
-Apache-2.0 is the intended license, subject to the owner's legal audit. See
-[LICENSE](LICENSE).
+Apache-2.0 for the code authored in this repository (owner decision
+2026-12-23, after a technical compatibility review documented in
+`docs/governance/ah-gov-003b/01-LICENSE-REVIEW.md`). Third-party attributions
+are in [NOTICE](NOTICE). This is not legal advice; a legal audit is still
+pending. See [LICENSE](LICENSE).

@@ -1,0 +1,21 @@
+Entretempo
+Copyright 2026 MRJGodzilla
+
+This product includes software developed by third parties. The main
+attributions are:
+
+Go (linked in the binary):
+- github.com/jackc/pgx/v5, github.com/jackc/puddle/v2,
+  github.com/jackc/pgpassfile, github.com/jackc/pgservicefile — MIT
+- golang.org/x/crypto, golang.org/x/sync, golang.org/x/sys,
+  golang.org/x/text — BSD-3-Clause
+
+Web console (build and runtime):
+- Svelte, Vite, svelte-check, rolldown and other npm packages — MIT
+- TypeScript, aria-query, axobject-query, detect-libc — Apache-2.0
+- source-map-js — BSD-3-Clause
+- picocolors — ISC
+- lightningcss (build-time only, unmodified) — MPL-2.0
+
+Full license texts are distributed with each dependency. The Entretempo
+license (Apache-2.0) applies only to the code authored for this project.

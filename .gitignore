@@ -11,9 +11,10 @@ web/dist/
 coverage.out
 *.test
 *.log
-# AH-GOV-003/003A evidence logs are reviewed and contain no secrets.
+# AH-GOV-003/003A/003B evidence logs are reviewed and contain no secrets.
 !docs/governance/ah-gov-003/evidence/*.log
 !docs/governance/ah-gov-003a/evidence/*.log
+!docs/governance/ah-gov-003b/evidence/*.log
 # local operational artifacts
 outbox*.jsonl
 *.dump
