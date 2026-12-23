@@ -1,0 +1,109 @@
+# Publication audit 2026-12-23T16:37:36-03:00
+
+## Repository
+root: /home/mrjgodzilla/Documentos/Github/appointmenthub
+branch: main
+commits:
+  cbf166e docs: adopt Apache-2.0 and the Entretempo name
+  572633d docs(governance): record the final 003A publication audit
+  f2cf393 docs: record AH-GOV-003A hardening and publication preparation
+  f2a108e feat(notifications): add SSRF-safe signed webhook sender
+  4fa53b8 chore(ci): validate OpenAPI, scan secrets and audit dependencies
+  5107c07 feat(web): add week/month calendar views and ICS download
+  6037517 feat(observability): add metrics, ICS export and fuzzing
+  9d0a839 feat(web): support MFA challenge, enrollment and recovery codes
+  97ff38b feat(scheduling): update services and professionals under locks
+  864f41e feat(security): add trusted proxy policy and experimental TOTP MFA
+  4a208df docs(governance): record the final local CI run
+  057d0de docs(governance): refresh the publication audit on the final history
+  4f680e6 docs: prepare the public development foundation
+  4f973e1 docs(governance): record AH-GOV-003 research, tests and publication audit
+  fa94e74 test(scheduling): reject bookings in the past
+  b89d3a4 feat(web): add functional admin console
+  8bac65f feat(scheduling): enforce tenant integrity and booking lifecycle guards
+  9f95fdd chore: import M2 baseline before AH-GOV-003
+tracked files: 564
+remotes: 0
+
+## Tracked artifact types that must not be public (env/dump/zip/gz/log/key/pem/p12/db)
+docs/governance/ah-gov-003a/evidence/01-fuzz-interval.log
+docs/governance/ah-gov-003a/evidence/02-fuzz-resolvewall.log
+docs/governance/ah-gov-003a/evidence/04-static.log
+docs/governance/ah-gov-003a/evidence/05-go-test.log
+docs/governance/ah-gov-003a/evidence/06-race.log
+docs/governance/ah-gov-003a/evidence/07-frontend-audit.log
+docs/governance/ah-gov-003a/evidence/08-govulncheck.log
+docs/governance/ah-gov-003a/evidence/09-http-smoke.log
+docs/governance/ah-gov-003a/evidence/10-metrics.log
+docs/governance/ah-gov-003a/evidence/11-scheduling-verbose.log
+docs/governance/ah-gov-003a/evidence/12-invariants.log
+docs/governance/ah-gov-003a/evidence/13-publication-audit.log
+docs/governance/ah-gov-003b/evidence/01-license-inventory.log
+
+## Tracked .env files (except .env.example)
+none
+
+## Real-looking credential patterns in all history
+none
+
+## Credentialed DSNs in all history (redacted; review that they are local examples)
+ADMIN_DATABASE_URL='postgres://postgres:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable' \
+	cfg, err := pgxpool.ParseConfig("postgres://nobody:[REDACTED]@127.0.0.1:1/nowhere?sslmode=disable&connect_timeout=1")
+DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:5432/appointmenthub?sslmode=disable' \
+      DATABASE_URL: postgres://ah_app:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable
+DATABASE_URL=postgres://ah_app:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable
+DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:55450/ahbench' \
+DATABASE_URL=postgres://postgres:[REDACTED]@127.0.0.1:5432/appointmenthub?sslmode=disable
+DATABASE_URL='postgres://postgres:[REDACTED]@127.0.0.1:55440/ahdev' ./bin/appointmenthub migrate up
+DATABASE_URL='postgres://postgres:[REDACTED]@127.0.0.1:55440/ahdev' ./bin/appointmenthub serve
+		"DATABASE_URL":       "postgres://user:[REDACTED]@localhost:5432/db",
+./docs/governance/ah-gov-001/09-REPRODUCIBILITY.md:40:TEST_DATABASE_URL='postgres://postgres:[REDACTED]@127.0.0.1:55440/ahgov_test' \
+./docs/governance/ah-gov-001/09-REPRODUCIBILITY.md:47:TEST_DATABASE_URL='postgres://postgres:[REDACTED]@127.0.0.1:55440/ahgov_test' ./scripts/ci.sh
+./docs/governance/ah-gov-001/09-REPRODUCIBILITY.md:51:DATABASE_URL='postgres://postgres:[REDACTED]@127.0.0.1:55440/ahdev' ./bin/appointmenthub migrate up
+./docs/governance/ah-gov-001/09-REPRODUCIBILITY.md:52:DATABASE_URL='postgres://postgres:[REDACTED]@127.0.0.1:55440/ahdev' ./bin/appointmenthub serve
+./docs/governance/ah-gov-002/18-REPRODUCIBILITY.md:33:export DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:55450/ahbench'
+./docs/governance/ah-gov-002/18-REPRODUCIBILITY.md:34:export MIGRATION_DATABASE_URL='postgres://ah_owner:[REDACTED]@127.0.0.1:55450/ahbench'
+./docs/governance/ah-gov-002/18-REPRODUCIBILITY.md:46:export TEST_DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:55450/ahtest'
+./docs/governance/ah-gov-002/18-REPRODUCIBILITY.md:47:export TEST_MIGRATION_URL='postgres://ah_owner:[REDACTED]@127.0.0.1:55450/ahtest'
+./docs/governance/ah-gov-002/18-REPRODUCIBILITY.md:72:DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:55450/ahbench' \
+./docs/governance/ah-gov-002a/08-OUTBOX-WORKER.md:71:DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:5432/appointmenthub?sslmode=disable' \
+./docs/governance/ah-gov-002/r2/13-VERTICAL-SLICE.md:58:export MIGRATION_DATABASE_URL='postgres://ah_owner:[REDACTED]@127.0.0.1:55451/ahr2app?sslmode=disable'
+./docs/governance/ah-gov-002/r2/13-VERTICAL-SLICE.md:59:export DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:55451/ahr2app?sslmode=disable'
+./docs/INSTALL.md:33:ADMIN_DATABASE_URL='postgres://postgres:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable' \
+./docs/INSTALL.md:41:export DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable'
+./docs/INSTALL.md:42:export MIGRATION_DATABASE_URL='postgres://ah_owner:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable'
+./docs/INSTALL.md:95:MIGRATION_DATABASE_URL='postgres://ah_owner:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable' \
+echo "migration DSN: postgres://ah_owner:[REDACTED]@host/${DB_NAME}"
+echo "runtime DSN:   postgres://ah_app:[REDACTED]@host/${DB_NAME}"
+./.env.example:14:DATABASE_URL=postgres://ah_app:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable
+./.env.example:17:# MIGRATION_DATABASE_URL=postgres://ah_owner:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable
+./.env.example:43:# TEST_DATABASE_URL=postgres://ah_app:[REDACTED]@127.0.0.1:5432/entretempo_test?sslmode=disable
+./.env.example:44:# TEST_MIGRATION_URL=postgres://ah_owner:[REDACTED]@127.0.0.1:5432/entretempo_test?sslmode=disable
+export DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable'
+export DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:55450/ahbench'
+export DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:55451/ahr2app?sslmode=disable'
+export DATABASE_URL='postgres://appointmenthub:[REDACTED]@127.0.0.1:5432/appointmenthub?sslmode=disable'
+export MIGRATION_DATABASE_URL='postgres://ah_owner:[REDACTED]@127.0.0.1:5432/entretempo?sslmode=disable'
+export MIGRATION_DATABASE_URL='postgres://ah_owner:[REDACTED]@127.0.0.1:55450/ahbench'
+export MIGRATION_DATABASE_URL='postgres://ah_owner:[REDACTED]@127.0.0.1:55451/ahr2app?sslmode=disable'
+export TEST_DATABASE_URL='postgres://ah_app:[REDACTED]@127.0.0.1:55450/ahtest'
+
+## E-mail addresses in all history that are not example/test/noreply
+booking-%d@entretempo.local
+
+## Largest tracked files (top 15)
+276K	docs/governance/ah-gov-002/r2/evidence/lighthouse-product/report.html
+272K	docs/governance/ah-gov-002/r2/evidence/lighthouse-public/report.html
+272K	docs/governance/ah-gov-002/r2/evidence/lighthouse-admin/report.html
+272K	docs/governance/ah-gov-002a/evidence/lighthouse-states/report.html
+116K	docs/governance/ah-gov-002/r2/evidence/lighthouse-product/report.json
+116K	docs/governance/ah-gov-002/r2/evidence/lighthouse-admin/report.json
+116K	docs/governance/ah-gov-002a/evidence/lighthouse-states/report.json
+112K	docs/governance/ah-gov-002/r2/evidence/lighthouse-public/report.json
+92K	docs/governance/ah-gov-002/r2/preview/screenshots/admin-day.png
+76K	docs/governance/ah-gov-003/evidence/00-baseline-sha256.txt
+76K	docs/governance/ah-gov-002a/evidence/99-operation-sha256.txt
+72K	docs/governance/ah-gov-002a/evidence/00-baseline-sha256.txt
+68K	docs/governance/ah-gov-002/r2/evidence/99-operation-sha256.txt
+64K	docs/governance/ah-gov-002/r2/preview/screenshots/public-manage-reschedule.png
+64K	docs/governance/ah-gov-002/r2/preview/screenshots/admin-week.png
