@@ -79,6 +79,56 @@ export interface RescheduleResult {
   replayed?: boolean;
 }
 
+export interface BookingView extends Booking {
+  customer_name: string;
+  customer_email: string;
+  provider_name: string;
+  service_name: string;
+}
+
+export interface HistoryEvent {
+  id: number;
+  action: string;
+  actor_kind: string;
+  before?: unknown;
+  after?: unknown;
+  created_at: string;
+}
+
+export interface OrganizationSettings {
+  timezone: string;
+  locale: string;
+  min_notice_minutes: number;
+  max_advance_days: number;
+  slot_increment_minutes: number;
+  cancel_window_hours: number;
+  reschedule_limit: number;
+}
+
+export interface Diagnostics {
+  outbox_pending: number;
+  outbox_dead: number;
+  oldest_pending?: string;
+  worker_last_seen?: string;
+}
+
+export interface Customer {
+  id: number;
+  name: string;
+  email?: string;
+  phone?: string;
+}
+
+export interface AvailabilityRule {
+  id: number;
+  organization_id: number;
+  provider_id: number;
+  weekday: number;
+  start_local: string;
+  end_local: string;
+  active: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -98,6 +148,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   headers.set('Accept', 'application/json');
   if (init.body) {
     headers.set('Content-Type', 'application/json');
+  }
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const token = csrfToken();
+    if (token && !headers.has('X-CSRF-Token')) {
+      headers.set('X-CSRF-Token', token);
+    }
   }
   const response = await fetch(path, { ...init, headers, credentials: 'same-origin' });
   if (!response.ok) {
@@ -180,3 +237,133 @@ export const rescheduleManaged = (org: string, token: string, start: string): Pr
     headers: { 'Idempotency-Key': crypto.randomUUID() },
     body: JSON.stringify({ start }),
   });
+
+export const managedHistory = (org: string, token: string): Promise<HistoryEvent[]> =>
+  request<HistoryEvent[]>(`/api/v1/public/${encodeURIComponent(org)}/manage/${encodeURIComponent(token)}/history`);
+
+// --- admin console ---------------------------------------------------------
+
+export interface BookingQuery {
+  from: string;
+  to: string;
+  providerId?: number;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function listBookings(q: BookingQuery): Promise<BookingView[]> {
+  const params = new URLSearchParams({ from: q.from, to: q.to });
+  if (q.providerId) params.set('provider_id', String(q.providerId));
+  if (q.status) params.set('status', q.status);
+  if (q.limit) params.set('limit', String(q.limit));
+  if (q.offset) params.set('offset', String(q.offset));
+  return request<BookingView[]>(`/api/v1/admin/bookings?${params}`);
+}
+
+export const getBooking = (id: number): Promise<BookingView> =>
+  request<BookingView>(`/api/v1/admin/bookings/${id}`);
+
+export const bookingHistory = (id: number): Promise<HistoryEvent[]> =>
+  request<HistoryEvent[]>(`/api/v1/admin/bookings/${id}/history`);
+
+export const cancelBooking = (id: number, reason = ''): Promise<Booking> =>
+  request<Booking>(`/api/v1/admin/bookings/${id}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+
+export const completeBooking = (id: number, reason = ''): Promise<Booking> =>
+  request<Booking>(`/api/v1/admin/bookings/${id}/complete`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+
+export const noShowBooking = (id: number, reason = ''): Promise<Booking> =>
+  request<Booking>(`/api/v1/admin/bookings/${id}/no-show`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+
+export const rescheduleBooking = (id: number, start: string, reason = ''): Promise<RescheduleResult> =>
+  request<RescheduleResult>(`/api/v1/admin/bookings/${id}/reschedule`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({ start, reason }),
+  });
+
+export const createService = (input: {
+  name: string;
+  duration_minutes: number;
+  buffer_before_minutes: number;
+  buffer_after_minutes: number;
+}): Promise<ServiceItem> =>
+  request<ServiceItem>('/api/v1/admin/services', { method: 'POST', body: JSON.stringify(input) });
+
+export const createProfessional = (input: {
+  display_name: string;
+  timezone: string;
+}): Promise<Professional> =>
+  request<Professional>('/api/v1/admin/professionals', { method: 'POST', body: JSON.stringify(input) });
+
+export const assignServiceProvider = (serviceId: number, providerId: number): Promise<void> =>
+  request<void>('/api/v1/admin/service-providers', {
+    method: 'POST',
+    body: JSON.stringify({ service_id: serviceId, provider_id: providerId }),
+  });
+
+export const listProfessionals = (): Promise<Professional[]> =>
+  request<Professional[]>('/api/v1/admin/professionals');
+
+export const listServices = (): Promise<ServiceItem[]> =>
+  request<ServiceItem[]>('/api/v1/admin/services');
+
+export const listRules = (providerId: number): Promise<AvailabilityRule[]> =>
+  request<AvailabilityRule[]>(`/api/v1/admin/availability-rules?provider_id=${providerId}`);
+
+export const createRule = (input: {
+  provider_id: number;
+  weekday: number;
+  start_local: string;
+  end_local: string;
+}): Promise<AvailabilityRule> =>
+  request<AvailabilityRule>('/api/v1/admin/availability-rules', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+
+export const createException = (input: {
+  provider_id: number;
+  date: string;
+  kind: 'unavailable' | 'extra';
+  start_local?: string;
+  end_local?: string;
+  reason?: string;
+}): Promise<void> =>
+  request<void>('/api/v1/admin/availability-exceptions', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+
+export const createBlock = (input: {
+  provider_id?: number;
+  start: string;
+  end: string;
+  reason?: string;
+}): Promise<unknown> =>
+  request<unknown>('/api/v1/admin/blocks', { method: 'POST', body: JSON.stringify(input) });
+
+export const getSettings = (): Promise<OrganizationSettings> =>
+  request<OrganizationSettings>('/api/v1/admin/settings');
+
+export const updateSettings = (patch: Partial<OrganizationSettings>): Promise<OrganizationSettings> =>
+  request<OrganizationSettings>('/api/v1/admin/settings', {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+
+export const getDiagnostics = (): Promise<Diagnostics> =>
+  request<Diagnostics>('/api/v1/admin/diagnostics');
+
+export const searchCustomers = (q: string): Promise<Customer[]> =>
+  request<Customer[]>(`/api/v1/admin/customers?q=${encodeURIComponent(q)}`);
