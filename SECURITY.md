@@ -33,7 +33,9 @@ if possible, a proof of concept.
 
 ## Known limitations
 
-No MFA, no trusted-proxy policy, no external penetration test, no manual
-accessibility audit and no final retention policy. See
-`docs/governance/ah-gov-002a/15-M2-READINESS-REPORT.md` and
-`docs/governance/ah-gov-003/07-SECURITY.md`.
+MFA is experimental and has not been independently reviewed. There is no
+trusted-proxy requirement to run locally, no external penetration test, no
+manual accessibility audit and no final retention policy. See
+`docs/governance/ah-gov-002a/15-M2-READINESS-REPORT.md`,
+`docs/governance/ah-gov-003/07-SECURITY.md` and
+`docs/governance/ah-gov-003a/06-SECURITY.md`.

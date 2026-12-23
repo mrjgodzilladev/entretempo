@@ -9,6 +9,28 @@ been released publicly yet.
 
 ### Added
 
+- AH-GOV-003A: experimental TOTP MFA (RFC 6238) with AES-GCM secret storage,
+  hashed one-time recovery codes, replay counter, attempt limit, rate limiting,
+  audit and reauthentication; migration `0009`.
+- Explicit trusted-proxy policy: `X-Forwarded-For` is honored only behind
+  configured `TRUSTED_PROXIES`, walked right to left, with a peer fallback.
+- Prometheus metrics behind `METRICS_TOKEN`: bounded method/status labels,
+  latency histogram, booking/conflict/database counters and worker age.
+- Week and month calendar views in the admin console with period navigation.
+- One-way `.ics` export of a booking (no recurrence).
+- Partial updates for services and professionals, serialized with bookings by
+  advisory locks.
+- Experimental HMAC-signed webhook sender for the outbox worker with
+  SSRF-safe dialing (private/link-local blocked by default, no redirects).
+- Fuzz targets for interval algebra and wall-time resolution.
+- OpenAPI consistency check against the Go routes, secret-scan script,
+  govulncheck and npm audit in CI.
+
+### Changed
+
+- List endpoints return `[]` instead of `null` when empty.
+- CI additionally runs OpenAPI consistency, secret scan and dependency audits.
+
 - AH-GOV-003: PostgreSQL-enforced cross-tenant foreign keys, occupancy
   reference checks, one active occupancy per booking/block, booking interval
   containment and a guarded booking status machine (migration `0008`).

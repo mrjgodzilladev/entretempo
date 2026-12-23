@@ -1,0 +1,11 @@
+# FuzzResolveWall 2026-12-23T16:11:57-03:00
+fuzz: elapsed: 0s, gathering baseline coverage: 0/2 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 2/2 completed, now fuzzing with 4 workers
+fuzz: elapsed: 3s, execs: 116050 (38680/sec), new interesting: 2 (total: 4)
+fuzz: elapsed: 6s, execs: 241280 (41738/sec), new interesting: 2 (total: 4)
+fuzz: elapsed: 9s, execs: 360911 (39873/sec), new interesting: 2 (total: 4)
+fuzz: elapsed: 12s, execs: 481952 (40351/sec), new interesting: 2 (total: 4)
+fuzz: elapsed: 15s, execs: 600468 (39509/sec), new interesting: 2 (total: 4)
+fuzz: elapsed: 15s, execs: 600468 (0/sec), new interesting: 2 (total: 4)
+PASS
+ok  	appointmenthub.local/app/internal/scheduling	15.055s

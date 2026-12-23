@@ -45,6 +45,28 @@ export MIGRATION_DATABASE_URL='postgres://ah_owner:owner@127.0.0.1:5432/entretem
 `APP_COOKIE_SECURE=false` is acceptable only for local HTTP. Keep it `true`
 anywhere a reverse proxy terminates TLS.
 
+### Reverse proxy and client IP
+
+Forwarded headers (`X-Forwarded-For`) are **ignored** unless the immediate peer
+is listed in `TRUSTED_PROXIES` (IPs or CIDRs). When it is, the chain is walked
+right to left and the first untrusted hop is used as the client address. A
+malformed chain falls back to the peer address. Never list a range you do not
+control.
+
+### MFA
+
+Experimental TOTP MFA is enabled by setting `MFA_ENCRYPTION_KEY` to the base64
+of exactly 32 random bytes (`openssl rand -base64 32`). TOTP secrets are stored
+encrypted with AES-GCM; recovery codes are stored only as SHA-256 hashes and
+shown once. Without the key, MFA endpoints return 503 and users with MFA
+enabled cannot log in (fail closed). MFA has not been independently reviewed.
+
+### Metrics
+
+`METRICS_TOKEN` enables `GET /metrics` (Prometheus text). The endpoint requires
+`Authorization: Bearer <token>` and is a 404 when unconfigured. It carries only
+method/status labels, no paths or personal data.
+
 ## 3. Build and migrate
 
 ```bash
@@ -96,6 +118,18 @@ MIGRATION_DATABASE_URL='postgres://ah_owner:owner@127.0.0.1:5432/entretempo?sslm
   ./bin/appointmenthub retention
 MIGRATION_DATABASE_URL='...' ./bin/appointmenthub retention apply
 ```
+
+An experimental signed webhook sender can replace the file sender:
+
+```bash
+APP_WEBHOOK_URL='http://127.0.0.1:9099/hook' APP_WEBHOOK_SECRET='local-test' \
+APP_WEBHOOK_ALLOW_LOCAL=true ./bin/appointmenthub worker
+```
+
+Private/loopback destinations are refused unless `APP_WEBHOOK_ALLOW_LOCAL` is
+explicitly `true` (local testing). Link-local metadata addresses are always
+refused, redirects are not followed and each delivery is HMAC-signed with
+`X-Entretempo-Timestamp` / `X-Entretempo-Signature`.
 
 Customer identities, bookings and audit rows are **not** purged automatically;
 they need a homologated policy.

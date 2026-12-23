@@ -91,20 +91,24 @@ locks, so they serialize with bookings and blocks on that provider.
   exponential retry and a dead state. The only sender is a local file adapter.
 - Structured JSON logs with redaction; request ids.
 - `/healthz` and `/readyz`; migrations are checked at readiness.
+- Optional Prometheus `/metrics` behind a bearer token with bounded labels.
 - Retention is an explicit operator command, never an HTTP endpoint.
 
 ## Security posture
 
 Implemented: Argon2id passwords, hashed session and booking tokens, CSRF,
-login lockout and rate limits, CSP/security headers, RLS, tenant FKs, no
-forwarded-header trust.
+login lockout and rate limits, CSP/security headers, RLS, tenant FKs, explicit
+trusted-proxy policy, experimental TOTP MFA (encrypted secrets, hashed recovery
+codes, replay protection), bearer-protected Prometheus metrics, no
+forwarded-header trust by default.
 
-Not implemented: MFA, trusted-proxy policy, external audit, manual
-accessibility audit, final retention policy. See
+Not implemented: independent MFA review, external audit, manual accessibility
+audit, final retention policy. See
 [SECURITY.md](../SECURITY.md) and the governance reports.
 
 ## Deliberate limits
 
 No recurrence engine (weekly rules only), no shared physical resources, no
-payments, no external calendar sync, no webhooks, no real notifications. These
-are backlog items, not hidden capabilities.
+payments, no two-way calendar sync, no webhook subscriptions, no real
+notifications. One-way `.ics` export and an experimental signed webhook sender
+exist. These are backlog items, not hidden capabilities.

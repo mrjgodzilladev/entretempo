@@ -1,0 +1,25 @@
+# static checks 2026-12-23T16:23:42-03:00
+## gofmt
+PASS
+## go vet
+PASS
+## go build
+PASS
+## boundaries
+PASS: appointmenthub.local/app/internal/apperr has no internal imports
+PASS: appointmenthub.local/app/internal/config has no internal imports
+PASS: appointmenthub.local/app/internal/database does not import appointmenthub.local/app/internal/httpserver
+PASS: appointmenthub.local/app/internal/database does not import appointmenthub.local/app/internal/health
+PASS: appointmenthub.local/app/internal/health does not import appointmenthub.local/app/internal/database
+PASS: appointmenthub.local/app/internal/health does not import appointmenthub.local/app/internal/httpserver
+PASS: appointmenthub.local/app/internal/health does not import appointmenthub.local/app/internal/migrate
+PASS: appointmenthub.local/app/internal/httpserver does not import appointmenthub.local/app/internal/database
+PASS: appointmenthub.local/app/internal/httpserver does not import appointmenthub.local/app/internal/migrate
+PASS: appointmenthub.local/app/internal/i18n has no internal imports
+PASS: appointmenthub.local/app/internal/logging has no internal imports
+PASS: appointmenthub.local/app/internal/migrate does not import appointmenthub.local/app/internal/httpserver
+boundary check OK
+## openapi
+OpenAPI OK: 54 documented operations match the Go routes
+## secret scan
+secret scan OK: no credential pattern in tracked files

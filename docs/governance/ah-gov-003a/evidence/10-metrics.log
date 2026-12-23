@@ -1,0 +1,7 @@
+# metrics endpoint
+no token: 401
+entretempo_bookings_created_total 1
+entretempo_booking_conflicts_total 1
+entretempo_database_errors_total 0
+entretempo_build_info{version="dev"} 1
+entretempo_worker_last_seen_age_seconds -1

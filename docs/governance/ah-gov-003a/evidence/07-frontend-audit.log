@@ -1,0 +1,20 @@
+# frontend 2026-12-23T16:23:42-03:00
+npm notice run appointmenthub-web@0.1.0 check
+npm notice run svelte-check --tsconfig ./tsconfig.json
+Loading svelte-check in workspace: /home/mrjgodzilla/Documentos/Github/appointmenthub/web
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings
+npm notice run appointmenthub-web@0.1.0 build
+npm notice run vite build
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 114 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                  0.45 kB │ gzip:  0.28 kB
+dist/assets/index-BJjVOR9A.css   3.97 kB │ gzip:  1.33 kB
+dist/assets/index-CdTpzSwB.js   83.86 kB │ gzip: 29.60 kB
+
+✓ built in 269ms
+found 0 vulnerabilities

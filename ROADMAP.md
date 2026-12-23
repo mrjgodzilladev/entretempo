@@ -10,8 +10,10 @@ decisions and user research.
   migrations, CI. Done, conditionally homologated.
 - **M2 Identity and scheduling core** — auth/session/CSRF/rate limits, RLS,
   availability, bookings, occupancy ledger, idempotency, outbox, audit,
-  cancellation/rescheduling, admin API and a functional console. Technically
-  ready for private homologation **with caveats**. Not public-ready.
+  cancellation/rescheduling, admin API and a functional console. AH-GOV-003A
+  adds experimental TOTP MFA, a trusted-proxy policy, metrics, calendar views
+  and `.ics` export. Technically ready for private homologation **with
+  caveats**. Not public-ready.
 - **M3 Product surface** — not started. Requires an explicit owner decision.
 
 ## Next (candidate order)

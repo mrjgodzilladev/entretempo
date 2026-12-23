@@ -50,12 +50,19 @@ implemented in M2/AH-GOV-003.
 | GET | `/healthz` | none | process alive |
 | GET | `/readyz` | none | database + migrations (503 if not ready) |
 | GET | `/api/v1/meta` | none | name, version, locale catalog |
+| GET | `/metrics` | `Authorization: Bearer $METRICS_TOKEN` | Prometheus text; 404 when unconfigured |
 
 ## Authentication and team
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/api/v1/auth/login` | none | email/password; sets session + CSRF cookies |
+| POST | `/api/v1/auth/login` | none | email/password; sets session + CSRF cookies, or returns an MFA challenge |
+| POST | `/api/v1/auth/mfa/verify` | none | exchange a challenge + TOTP/recovery code for a session |
+| GET | `/api/v1/auth/mfa` | session | MFA status and remaining recovery codes |
+| POST | `/api/v1/auth/mfa/enroll` | session + CSRF | create a pending TOTP secret (shown once) |
+| POST | `/api/v1/auth/mfa/activate` | session + CSRF | confirm the first code; recovery codes shown once |
+| POST | `/api/v1/auth/mfa/disable` | session + CSRF | password + factor reauthentication |
+| POST | `/api/v1/auth/mfa/recovery-codes` | session + CSRF | regenerate codes after reauthentication |
 | POST | `/api/v1/auth/logout` | session + CSRF | clears cookies and revokes the session |
 | GET | `/api/v1/auth/me` | session | current user/org/role/provider |
 | POST | `/api/v1/auth/password/change` | session + CSRF | current + new password |
@@ -76,6 +83,7 @@ implemented in M2/AH-GOV-003.
 | POST | `/api/v1/public/{slug}/bookings` | none + idempotency | create booking |
 | GET | `/api/v1/public/{slug}/manage/{token}` | manage token | booking view |
 | GET | `/api/v1/public/{slug}/manage/{token}/history` | manage token | audit history (safe fields) |
+| GET | `/api/v1/public/{slug}/manage/{token}/booking.ics` | manage token | iCalendar export (no RRULE) |
 | POST | `/api/v1/public/{slug}/manage/{token}/cancel` | manage token | optional `{"reason": "..."}` |
 | POST | `/api/v1/public/{slug}/manage/{token}/reschedule` | manage token + idempotency | `{"start":"...","reason":"..."}`; rotates the token |
 
@@ -97,8 +105,10 @@ All routes require a session; unsafe methods require CSRF.
 | GET | `/api/v1/admin/availability?provider_id=&service_id=&from=&to=` | booking:read | staff slot view |
 | GET | `/api/v1/admin/professionals` | booking:read | providers (`user_id` only for admins) |
 | POST | `/api/v1/admin/professionals` | provider:manage | create provider |
+| PATCH | `/api/v1/admin/professionals/{id}` | provider:manage | update name/timezone/active under the provider lock |
 | GET | `/api/v1/admin/services` | booking:read | services |
 | POST | `/api/v1/admin/services` | service:manage | create service |
+| PATCH | `/api/v1/admin/services/{id}` | service:manage | update duration/buffers/active under the organization lock |
 | POST | `/api/v1/admin/service-providers` | service:manage | offer a service by a provider |
 | GET | `/api/v1/admin/availability-rules?provider_id=` | availability:manage | weekly windows |
 | POST | `/api/v1/admin/availability-rules` | availability:manage | add weekly window |

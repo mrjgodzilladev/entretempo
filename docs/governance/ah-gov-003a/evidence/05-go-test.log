@@ -1,0 +1,21 @@
+# go test 2026-12-23T16:25:30-03:00
+?   	appointmenthub.local/app/cmd/appointmenthub	[no test files]
+?   	appointmenthub.local/app/docs/governance/phase-zero/evidence/scripts	[no test files]
+ok  	appointmenthub.local/app/internal/apperr	0.002s
+?   	appointmenthub.local/app/internal/audit	[no test files]
+ok  	appointmenthub.local/app/internal/authz	0.002s
+ok  	appointmenthub.local/app/internal/config	0.002s
+ok  	appointmenthub.local/app/internal/database	0.013s
+ok  	appointmenthub.local/app/internal/health	0.002s
+ok  	appointmenthub.local/app/internal/httpserver	0.022s
+ok  	appointmenthub.local/app/internal/i18n	0.002s
+ok  	appointmenthub.local/app/internal/identity	1.911s
+ok  	appointmenthub.local/app/internal/logging	0.002s
+ok  	appointmenthub.local/app/internal/metrics	0.002s
+ok  	appointmenthub.local/app/internal/migrate	0.651s
+ok  	appointmenthub.local/app/internal/notifications	0.793s
+ok  	appointmenthub.local/app/internal/retention	0.152s
+ok  	appointmenthub.local/app/internal/scheduling	3.074s
+?   	appointmenthub.local/app/migrations	[no test files]
+?   	appointmenthub.local/app/tools/loadgen	[no test files]
+?   	appointmenthub.local/app/web	[no test files]

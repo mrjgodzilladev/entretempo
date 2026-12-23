@@ -1,0 +1,7 @@
+# go test -race 2026-12-23T16:25:40-03:00
+ok  	appointmenthub.local/app/internal/scheduling	4.347s
+ok  	appointmenthub.local/app/internal/identity	4.328s
+ok  	appointmenthub.local/app/internal/notifications	1.834s
+ok  	appointmenthub.local/app/internal/database	1.020s
+ok  	appointmenthub.local/app/internal/httpserver	1.067s
+ok  	appointmenthub.local/app/internal/metrics	1.011s

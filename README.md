@@ -18,6 +18,10 @@ Self-hostable appointment scheduling for solo professionals and small teams.
 - Organizations, team users, roles (`admin`, `professional`, `reception`) and
   server-side authorization.
 - Session login with hashed sessions, CSRF protection, lockout and rate limits.
+- Experimental TOTP MFA with hashed one-time recovery codes, replay protection
+  and reauthentication for sensitive changes. **Not independently reviewed.**
+- Explicit trusted-proxy policy: forwarded headers are honored only from
+  configured proxies, never from arbitrary clients.
 - Row Level Security as defense in depth, plus cross-tenant foreign keys.
 - Weekly availability rules, date exceptions, holidays, buffers, minimum
   notice, maximum horizon and IANA timezones (including DST gaps and folds).
@@ -25,16 +29,21 @@ Self-hostable appointment scheduling for solo professionals and small teams.
   constraint: overlapping active bookings are impossible at the storage layer.
 - Idempotent creation and rescheduling, cancellation windows, reschedule limits,
   transfer between professionals, completion and no-show.
-- A functional web console (public booking, manage link, admin agenda, catalog,
-  availability, settings and diagnostics). It is intentionally plain.
-- Transactional outbox with a local synthetic sender (never real e-mail), a
-  worker command, retention tooling, health checks and structured logs.
+- A functional web console (public booking, manage link, admin agenda in list/
+  week/month views, catalog, availability, settings, diagnostics and MFA
+  management). It is intentionally plain.
+- Transactional outbox with a local synthetic sender (never real e-mail), an
+  experimental signed webhook sender with SSRF-safe dialing, a worker command,
+  retention tooling, health checks, structured logs and optional Prometheus
+  metrics behind a bearer token.
+- One-way `.ics` export of a booking (no recurrence).
 
 ## What does not exist yet
 
-- Real notification delivery (SMTP, SMS, push) and calendar sync.
-- Payments, recurring bookings, seats, shared rooms/equipment, webhooks.
-- MFA, a trusted-proxy policy, manual accessibility audit, browser E2E suite in CI.
+- Real outbound e-mail/SMS/push and two-way calendar sync.
+- Payments, recurring bookings, seats and shared rooms/equipment.
+- Independently reviewed MFA, manual accessibility audit and a browser E2E
+  suite in CI.
 - Any legal, privacy or security certification. See [SECURITY.md](SECURITY.md).
 
 ## Stack

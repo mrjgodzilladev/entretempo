@@ -1,0 +1,159 @@
+# scheduling verbose 2026-12-23T16:25:57-03:00
+=== RUN   TestValidClockWindow
+--- PASS: TestValidClockWindow (0.00s)
+=== RUN   TestMapPGError
+--- PASS: TestMapPGError (0.00s)
+=== RUN   TestAH3CrossTenantReferencesRejected
+--- PASS: TestAH3CrossTenantReferencesRejected (0.11s)
+=== RUN   TestAH3OccupancyReferenceAndUniqueness
+--- PASS: TestAH3OccupancyReferenceAndUniqueness (0.11s)
+=== RUN   TestAH3BookingStatusMachine
+--- PASS: TestAH3BookingStatusMachine (0.11s)
+=== RUN   TestAH3BookingLifecycle
+--- PASS: TestAH3BookingLifecycle (0.11s)
+=== RUN   TestAH3PublicProviderDoesNotLeakUserID
+--- PASS: TestAH3PublicProviderDoesNotLeakUserID (0.08s)
+=== RUN   TestAH3PublicHistoryAndTokenRotation
+--- PASS: TestAH3PublicHistoryAndTokenRotation (0.16s)
+=== RUN   TestAH3ConcurrentCancel
+--- PASS: TestAH3ConcurrentCancel (0.13s)
+=== RUN   TestAH3Settings
+--- PASS: TestAH3Settings (0.09s)
+=== RUN   TestAH3RejectsPastBooking
+--- PASS: TestAH3RejectsPastBooking (0.09s)
+=== RUN   TestAH3AvailabilityExceptionPreventsBooking
+--- PASS: TestAH3AvailabilityExceptionPreventsBooking (0.10s)
+=== RUN   TestAH3AICSExport
+--- PASS: TestAH3AICSExport (0.11s)
+=== RUN   TestFoldICSObeysOctetLimit
+--- PASS: TestFoldICSObeysOctetLimit (0.00s)
+=== RUN   TestAH3AListResponsesAreArrays
+--- PASS: TestAH3AListResponsesAreArrays (0.08s)
+=== RUN   TestAH3AUpdateServiceAndProfessional
+--- PASS: TestAH3AUpdateServiceAndProfessional (0.11s)
+=== RUN   TestAH3AAvailabilityChangeVersusBooking
+--- PASS: TestAH3AAvailabilityChangeVersusBooking (0.10s)
+=== RUN   TestAH3AAdministrativeUpdatesSerialize
+=== RUN   TestAH3AAdministrativeUpdatesSerialize/professional_update_waits_for_provider_lock
+=== RUN   TestAH3AAdministrativeUpdatesSerialize/service_update_waits_for_organization_lock
+--- PASS: TestAH3AAdministrativeUpdatesSerialize (0.11s)
+    --- PASS: TestAH3AAdministrativeUpdatesSerialize/professional_update_waits_for_provider_lock (0.01s)
+    --- PASS: TestAH3AAdministrativeUpdatesSerialize/service_update_waits_for_organization_lock (0.01s)
+=== RUN   TestBookingDomainIntegration
+=== RUN   TestBookingDomainIntegration/1_valid_booking
+=== RUN   TestBookingDomainIntegration/2_outside_working_hours
+=== RUN   TestBookingDomainIntegration/3_service_not_offered
+=== RUN   TestBookingDomainIntegration/4_partial_overlap
+=== RUN   TestBookingDomainIntegration/5_adjacent_intervals
+=== RUN   TestBookingDomainIntegration/6_buffer_blocks_the_next_appointment
+=== RUN   TestBookingDomainIntegration/7_administrative_block
+=== RUN   TestBookingDomainIntegration/8_holiday_and_exception
+=== RUN   TestBookingDomainIntegration/9-11_cancel_valid,_window_and_duplicate
+=== RUN   TestBookingDomainIntegration/12-13_reschedule_valid_and_conflicting
+=== RUN   TestBookingDomainIntegration/14_transfer
+=== RUN   TestBookingDomainIntegration/15_simultaneous_opposite_transfers
+=== RUN   TestBookingDomainIntegration/16_booking_during_global_block
+=== RUN   TestBookingDomainIntegration/17-18_idempotency
+=== RUN   TestBookingDomainIntegration/19_failure_before_commit_rolls_back
+=== RUN   TestBookingDomainIntegration/20_lost_response_after_commit
+=== RUN   TestBookingDomainIntegration/21_other_organization_is_not_accessible
+=== RUN   TestBookingDomainIntegration/22_privilege_manipulation_is_blocked
+=== RUN   TestBookingDomainIntegration/23_concurrent_distinct_providers
+=== RUN   TestBookingDomainIntegration/24_timezone_change_does_not_move_instants
+=== RUN   TestBookingDomainIntegration/25_DST_gap_and_fold
+--- PASS: TestBookingDomainIntegration (0.50s)
+    --- PASS: TestBookingDomainIntegration/1_valid_booking (0.03s)
+    --- PASS: TestBookingDomainIntegration/2_outside_working_hours (0.00s)
+    --- PASS: TestBookingDomainIntegration/3_service_not_offered (0.00s)
+    --- PASS: TestBookingDomainIntegration/4_partial_overlap (0.00s)
+    --- PASS: TestBookingDomainIntegration/5_adjacent_intervals (0.02s)
+    --- PASS: TestBookingDomainIntegration/6_buffer_blocks_the_next_appointment (0.01s)
+    --- PASS: TestBookingDomainIntegration/7_administrative_block (0.01s)
+    --- PASS: TestBookingDomainIntegration/8_holiday_and_exception (0.02s)
+    --- PASS: TestBookingDomainIntegration/9-11_cancel_valid,_window_and_duplicate (0.03s)
+    --- PASS: TestBookingDomainIntegration/12-13_reschedule_valid_and_conflicting (0.03s)
+    --- PASS: TestBookingDomainIntegration/14_transfer (0.02s)
+    --- PASS: TestBookingDomainIntegration/15_simultaneous_opposite_transfers (0.05s)
+    --- PASS: TestBookingDomainIntegration/16_booking_during_global_block (0.02s)
+    --- PASS: TestBookingDomainIntegration/17-18_idempotency (0.01s)
+    --- PASS: TestBookingDomainIntegration/19_failure_before_commit_rolls_back (0.00s)
+    --- PASS: TestBookingDomainIntegration/20_lost_response_after_commit (0.01s)
+    --- PASS: TestBookingDomainIntegration/21_other_organization_is_not_accessible (0.01s)
+    --- PASS: TestBookingDomainIntegration/22_privilege_manipulation_is_blocked (0.00s)
+    --- PASS: TestBookingDomainIntegration/23_concurrent_distinct_providers (0.12s)
+    --- PASS: TestBookingDomainIntegration/24_timezone_change_does_not_move_instants (0.01s)
+    --- PASS: TestBookingDomainIntegration/25_DST_gap_and_fold (0.03s)
+=== RUN   TestRLSCrossOrganization
+=== RUN   TestRLSCrossOrganization/select_isolation_and_no_GUC_leakage_across_pool_reuse
+=== RUN   TestRLSCrossOrganization/professional_horizontal_scope
+=== RUN   TestRLSCrossOrganization/cross-org_insert/update/delete
+--- PASS: TestRLSCrossOrganization (0.09s)
+    --- PASS: TestRLSCrossOrganization/select_isolation_and_no_GUC_leakage_across_pool_reuse (0.01s)
+    --- PASS: TestRLSCrossOrganization/professional_horizontal_scope (0.00s)
+    --- PASS: TestRLSCrossOrganization/cross-org_insert/update/delete (0.00s)
+=== RUN   TestR2SameSlot
+    r2_concurrency_test.go:93: R2_CONCURRENCY=1 not set
+--- SKIP: TestR2SameSlot (0.00s)
+=== RUN   TestR2SameIdempotencyKey
+    r2_concurrency_test.go:139: R2_CONCURRENCY=1 not set
+--- SKIP: TestR2SameIdempotencyKey (0.00s)
+=== RUN   TestR2PartialOverlapAndAdjacency
+    r2_concurrency_test.go:187: R2_CONCURRENCY=1 not set
+--- SKIP: TestR2PartialOverlapAndAdjacency (0.00s)
+=== RUN   TestR2CancelVersusBook
+    r2_concurrency_test.go:210: R2_CONCURRENCY=1 not set
+--- SKIP: TestR2CancelVersusBook (0.00s)
+=== RUN   TestR2ReschedulePreservesOriginal
+    r2_concurrency_test.go:288: R2_CONCURRENCY=1 not set
+--- SKIP: TestR2ReschedulePreservesOriginal (0.00s)
+=== RUN   TestR2PublicAvailabilityContract
+--- PASS: TestR2PublicAvailabilityContract (0.08s)
+=== RUN   TestR2CreateProfessionalRejectsForeignUser
+--- PASS: TestR2CreateProfessionalRejectsForeignUser (0.07s)
+=== RUN   TestR2GlobalBlockVersusBook
+    r2_concurrency_test.go:371: R2_CONCURRENCY=1 not set
+--- SKIP: TestR2GlobalBlockVersusBook (0.00s)
+=== RUN   TestRescheduleLostResponseRecovery
+--- PASS: TestRescheduleLostResponseRecovery (0.11s)
+=== RUN   TestRescheduleLimit
+--- PASS: TestRescheduleLimit (0.16s)
+=== RUN   TestRescheduleTokenScoping
+--- PASS: TestRescheduleTokenScoping (0.12s)
+=== RUN   TestRescheduleConcurrentSameKey
+    reschedule_hardening_test.go:194: same-key concurrent: ok=20 rejected=0
+--- PASS: TestRescheduleConcurrentSameKey (0.33s)
+=== RUN   TestRescheduleConcurrentDistinctKeys
+    reschedule_hardening_test.go:235: distinct-key concurrent: ok=1 rejected=9
+--- PASS: TestRescheduleConcurrentDistinctKeys (0.15s)
+=== RUN   TestRescheduleAdminBypassesLimitAndIsIdempotent
+--- PASS: TestRescheduleAdminBypassesLimitAndIsIdempotent (0.13s)
+=== RUN   TestCountActiveBookingsTenantContext
+--- PASS: TestCountActiveBookingsTenantContext (0.10s)
+=== RUN   TestResolveWallGap
+--- PASS: TestResolveWallGap (0.00s)
+=== RUN   TestResolveWallFold
+--- PASS: TestResolveWallFold (0.00s)
+=== RUN   TestResolveWallNormalAndFractional
+--- PASS: TestResolveWallNormalAndFractional (0.00s)
+=== RUN   TestWindowIntervalSpringForward
+--- PASS: TestWindowIntervalSpringForward (0.00s)
+=== RUN   TestWindowIntervalFallBack
+--- PASS: TestWindowIntervalFallBack (0.00s)
+=== RUN   TestSubtractAndAdjacency
+--- PASS: TestSubtractAndAdjacency (0.00s)
+=== RUN   TestIntervalProperties
+--- PASS: TestIntervalProperties (0.00s)
+=== RUN   FuzzIntervalAlgebra
+=== RUN   FuzzIntervalAlgebra/seed#0
+=== RUN   FuzzIntervalAlgebra/seed#1
+--- PASS: FuzzIntervalAlgebra (0.00s)
+    --- PASS: FuzzIntervalAlgebra/seed#0 (0.00s)
+    --- PASS: FuzzIntervalAlgebra/seed#1 (0.00s)
+=== RUN   FuzzResolveWall
+=== RUN   FuzzResolveWall/seed#0
+=== RUN   FuzzResolveWall/seed#1
+--- PASS: FuzzResolveWall (0.00s)
+    --- PASS: FuzzResolveWall/seed#0 (0.00s)
+    --- PASS: FuzzResolveWall/seed#1 (0.00s)
+PASS
+ok  	appointmenthub.local/app/internal/scheduling	3.441s
