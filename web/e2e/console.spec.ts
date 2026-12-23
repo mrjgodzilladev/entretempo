@@ -26,6 +26,9 @@ test.describe.serial('Entretempo console', () => {
 
     await page.getByRole('button', { name: 'Mês' }).click();
     await expect(page.locator('.cal-cell')).toHaveCount(42);
+
+    await page.getByRole('button', { name: 'Prévia' }).click();
+    await expect(page.locator('.admin-list li').filter({ hasText: '→' }).first()).toBeVisible();
   });
 
   test('public booking, manage and cancel', async ({ page }) => {

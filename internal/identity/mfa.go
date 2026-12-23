@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"appointmenthub.local/app/internal/audit"
 )
@@ -166,7 +167,83 @@ func generateRecoveryCodes() (plain []string, hashes [][]byte, err error) {
 
 // --- shared helpers --------------------------------------------------------
 
-func (a *AuthService) mfaReady() bool { return len(a.mfaKey) > 0 }
+func (a *AuthService) mfaReady() bool { return len(a.mfaKeys) > 0 }
+
+// decryptMFAWithKeys tries keys in order and reports which one worked.
+func decryptMFAWithKeys(keys [][]byte, encrypted []byte) ([]byte, int, error) {
+	for i, key := range keys {
+		if plain, err := decryptMFA(key, encrypted); err == nil {
+			return plain, i, nil
+		}
+	}
+	return nil, 0, ErrInvalidMFACode
+}
+
+// decryptAndMaybeRotate decrypts a user's TOTP secret. If it was encrypted with
+// an older key, it is re-encrypted with the current key inside the transaction.
+func (a *AuthService) decryptAndMaybeRotate(ctx context.Context, tx pgx.Tx, userID int64, encrypted []byte) ([]byte, error) {
+	plain, keyIndex, err := decryptMFAWithKeys(a.mfaKeys, encrypted)
+	if err != nil {
+		return nil, err
+	}
+	if keyIndex > 0 {
+		reencrypted, err := encryptMFA(a.mfaKeys[0], plain)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE app_user SET mfa_secret_enc=$2 WHERE id=$1`, userID, reencrypted); err != nil {
+			return nil, err
+		}
+	}
+	return plain, nil
+}
+
+// RotateMFAKeys re-encrypts every stored TOTP secret with keys[0]. Rows that no
+// key can decrypt are counted as failed and left untouched.
+func RotateMFAKeys(ctx context.Context, pool *pgxpool.Pool, keys [][]byte) (rotated, failed int, err error) {
+	if len(keys) == 0 {
+		return 0, 0, ErrMFAUnavailable
+	}
+	type row struct {
+		id  int64
+		enc []byte
+	}
+	var rows []row
+	result, err := pool.Query(ctx, `SELECT id, mfa_secret_enc FROM app_user WHERE mfa_secret_enc IS NOT NULL ORDER BY id`)
+	if err != nil {
+		return 0, 0, err
+	}
+	for result.Next() {
+		var r row
+		if err := result.Scan(&r.id, &r.enc); err != nil {
+			result.Close()
+			return 0, 0, err
+		}
+		rows = append(rows, r)
+	}
+	result.Close()
+	if err := result.Err(); err != nil {
+		return 0, 0, err
+	}
+	for _, r := range rows {
+		plain, _, err := decryptMFAWithKeys(keys, r.enc)
+		if err != nil {
+			failed++
+			continue
+		}
+		reencrypted, err := encryptMFA(keys[0], plain)
+		if err != nil {
+			failed++
+			continue
+		}
+		if _, err := pool.Exec(ctx, `UPDATE app_user SET mfa_secret_enc=$2 WHERE id=$1`, r.id, reencrypted); err != nil {
+			failed++
+			continue
+		}
+		rotated++
+	}
+	return rotated, failed, nil
+}
 
 func auditMFA(ctx context.Context, tx pgx.Tx, orgID, userID int64, action string, after map[string]any) error {
 	if _, err := tx.Exec(ctx, `
@@ -238,7 +315,7 @@ func (a *AuthService) EnrollMFA(ctx context.Context, sess *Session) (secret, otp
 	if err != nil {
 		return "", "", err
 	}
-	enc, err := encryptMFA(a.mfaKey, raw)
+	enc, err := encryptMFA(a.mfaKeys[0], raw)
 	if err != nil {
 		return "", "", err
 	}
@@ -285,7 +362,7 @@ func (a *AuthService) ActivateMFA(ctx context.Context, sess *Session, code strin
 	if secretEnc == nil {
 		return nil, ErrMFANotEnabled
 	}
-	secret, err := decryptMFA(a.mfaKey, secretEnc)
+	secret, err := a.decryptAndMaybeRotate(ctx, tx, sess.UserID, secretEnc)
 	if err != nil {
 		return nil, ErrInvalidMFACode
 	}
@@ -359,7 +436,7 @@ func (a *AuthService) reauthenticate(ctx context.Context, tx pgx.Tx, sess *Sessi
 	if !a.mfaReady() || secretEnc == nil {
 		return nil, false, ErrMFAUnavailable
 	}
-	secret, err := decryptMFA(a.mfaKey, secretEnc)
+	secret, err := a.decryptAndMaybeRotate(ctx, tx, sess.UserID, secretEnc)
 	if err != nil {
 		return nil, false, ErrInvalidMFACode
 	}
@@ -502,7 +579,7 @@ func (a *AuthService) VerifyMFA(ctx context.Context, challenge, code, ip, userAg
 	if status != "active" || !enabled || secretEnc == nil {
 		return nil, ErrInvalidMFACode
 	}
-	secret, err := decryptMFA(a.mfaKey, secretEnc)
+	secret, err := a.decryptAndMaybeRotate(ctx, tx, userID, secretEnc)
 	if err != nil {
 		return nil, ErrInvalidMFACode
 	}
