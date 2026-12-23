@@ -185,6 +185,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 		if !offered {
 			return fmt.Errorf("%w: service is not offered by provider", ErrInvalidInput)
 		}
+		resourceIDs, err := requiredResourceIDs(ctx, tx, in.OrgID, in.ServiceID)
+		if err != nil {
+			return err
+		}
+		if err := LockResourcesAscending(ctx, tx, in.OrgID, resourceIDs); err != nil {
+			return err
+		}
 
 		// Idempotency is checked before availability: a replay of a committed
 		// booking will find its own occupancy and must still return the original.
@@ -232,14 +239,15 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 		}
 
 		end := in.Start.Add(time.Duration(svc.Duration) * time.Minute)
+		occupiedStart := in.Start.Add(-time.Duration(svc.BufferBefore) * time.Minute)
+		occupiedEnd := end.Add(time.Duration(svc.BufferAfter) * time.Minute)
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO booking(organization_id, provider_id, service_id, customer_id, start_at, end_at,
 			                    occupied, source, created_by, notes, provider_timezone_snapshot)
 			VALUES ($1,$2,$3,$4,$5,$6,tstzrange($7,$8,'[)'),$9,$10,$11,$12)
 			RETURNING id`,
 			in.OrgID, in.ProviderID, in.ServiceID, customerID, in.Start, end,
-			in.Start.Add(-time.Duration(svc.BufferBefore)*time.Minute),
-			end.Add(time.Duration(svc.BufferAfter)*time.Minute),
+			occupiedStart, occupiedEnd,
 			in.Source, in.CreatedBy, nullIfEmpty(in.Notes), tz).Scan(&result.Booking.ID); err != nil {
 			return err
 		}
@@ -252,11 +260,16 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO occupancy(organization_id, provider_id, during, kind, booking_id)
 			VALUES ($1,$2,tstzrange($3,$4,'[)'),'booking',$5)`,
-			in.OrgID, in.ProviderID,
-			in.Start.Add(-time.Duration(svc.BufferBefore)*time.Minute),
-			end.Add(time.Duration(svc.BufferAfter)*time.Minute),
-			result.Booking.ID); err != nil {
+			in.OrgID, in.ProviderID, occupiedStart, occupiedEnd, result.Booking.ID); err != nil {
 			return err
+		}
+		for _, resourceID := range resourceIDs {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO resource_occupancy(organization_id, resource_id, during, booking_id)
+				VALUES ($1,$2,tstzrange($3,$4,'[)'),$5)`,
+				in.OrgID, resourceID, occupiedStart, occupiedEnd, result.Booking.ID); err != nil {
+				return err
+			}
 		}
 
 		raw, err := createBookingToken(ctx, tx, in.OrgID, result.Booking.ID, TokenScopeManage, now.Add(30*24*time.Hour))
@@ -369,6 +382,9 @@ func (s *Service) Cancel(ctx context.Context, a Actor, bookingID int64, reason s
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE occupancy SET released_at=now() WHERE booking_id=$1 AND released_at IS NULL`, bookingID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE resource_occupancy SET released_at=now() WHERE booking_id=$1 AND released_at IS NULL`, bookingID); err != nil {
 			return err
 		}
 		if err := revokeBookingTokens(ctx, tx, bookingID, true); err != nil {
@@ -620,6 +636,13 @@ func (s *Service) Reschedule(ctx context.Context, a Actor, bookingID int64, newS
 		if err := LockProvider(ctx, tx, a.OrgID, providerID); err != nil {
 			return err
 		}
+		resourceIDs, err := requiredResourceIDs(ctx, tx, a.OrgID, serviceID)
+		if err != nil {
+			return err
+		}
+		if err := LockResourcesAscending(ctx, tx, a.OrgID, resourceIDs); err != nil {
+			return err
+		}
 		var status string
 		var rescheduleCount int
 		if err := tx.QueryRow(ctx, `SELECT provider_id, service_id, status, reschedule_count FROM booking WHERE id=$1 FOR UPDATE`, bookingID).
@@ -774,6 +797,17 @@ func (s *Service) Reschedule(ctx context.Context, a Actor, bookingID int64, newS
 			                   reschedule_count=reschedule_count+$7
 			 WHERE id=$1`, bookingID, newStart, end, newOccupied.Start, newOccupied.End, tz, consumeLimit); err != nil {
 			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM resource_occupancy WHERE booking_id=$1 AND released_at IS NULL`, bookingID); err != nil {
+			return err
+		}
+		for _, resourceID := range resourceIDs {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO resource_occupancy(organization_id, resource_id, during, booking_id)
+				VALUES ($1,$2,tstzrange($3,$4,'[)'),$5)`,
+				a.OrgID, resourceID, newOccupied.Start, newOccupied.End, bookingID); err != nil {
+				return err
+			}
 		}
 		b, err := loadBooking(ctx, tx, a.OrgID, bookingID)
 		if err != nil {

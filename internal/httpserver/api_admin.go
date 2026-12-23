@@ -28,6 +28,10 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	route("POST /api/v1/admin/services", authz.ActionServiceManage, true, s.handleCreateService)
 	route("PATCH /api/v1/admin/services/{id}", authz.ActionServiceManage, true, s.handleUpdateService)
 	route("POST /api/v1/admin/service-providers", authz.ActionServiceManage, true, s.handleAssignService)
+	route("GET /api/v1/admin/resources", authz.ActionBookingRead, false, s.handleListResources)
+	route("POST /api/v1/admin/resources", authz.ActionServiceManage, true, s.handleCreateResource)
+	route("PATCH /api/v1/admin/resources/{id}", authz.ActionServiceManage, true, s.handleUpdateResource)
+	route("POST /api/v1/admin/service-resources", authz.ActionServiceManage, true, s.handleAssignServiceResource)
 	route("GET /api/v1/admin/availability-rules", authz.ActionAvailabilityManage, false, s.handleListRules)
 	route("POST /api/v1/admin/availability-rules", authz.ActionAvailabilityManage, true, s.handleCreateRule)
 	route("POST /api/v1/admin/availability-exceptions", authz.ActionAvailabilityManage, true, s.handleCreateException)
@@ -158,6 +162,64 @@ func (s *Server) handleAssignService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.sched.AssignServiceProvider(r.Context(), s.principal(r), in.ServiceID, in.ProviderID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.writeNoContent(w)
+}
+
+func (s *Server) handleListResources(w http.ResponseWriter, r *http.Request) {
+	list, err := s.sched.ListResources(r.Context(), s.principal(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handleCreateResource(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodeJSON[struct {
+		Name string `json:"name"`
+		Kind string `json:"kind"`
+	}](w, r, s.log)
+	if !ok {
+		return
+	}
+	v, err := s.sched.CreateResource(r.Context(), s.principal(r), in.Name, in.Kind)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, v)
+}
+
+func (s *Server) handleUpdateResource(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		s.fail(w, r, apperr.Invalid("invalid id"))
+		return
+	}
+	in, ok := decodeJSON[scheduling.ResourcePatch](w, r, s.log)
+	if !ok {
+		return
+	}
+	v, err := s.sched.UpdateResource(r.Context(), s.principal(r), id, in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *Server) handleAssignServiceResource(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodeJSON[struct {
+		ServiceID  int64 `json:"service_id"`
+		ResourceID int64 `json:"resource_id"`
+	}](w, r, s.log)
+	if !ok {
+		return
+	}
+	if err := s.sched.AssignServiceResource(r.Context(), s.principal(r), in.ServiceID, in.ResourceID); err != nil {
 		s.fail(w, r, err)
 		return
 	}
