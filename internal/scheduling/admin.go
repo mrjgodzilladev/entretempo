@@ -110,7 +110,7 @@ func (s *Service) PublicOrganizationBySlug(ctx context.Context, slug string) (*P
 
 // PublicServices lists active services.
 func (s *Service) PublicServices(ctx context.Context, orgID int64) ([]ServiceItem, error) {
-	var out []ServiceItem
+	out := []ServiceItem{}
 	err := s.DB.InTx(ctx, database.TenantContext{OrganizationID: orgID, Role: "public"}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id, organization_id, name, duration_minutes, buffer_before_minutes, buffer_after_minutes, active
 			FROM service WHERE organization_id=$1 AND active ORDER BY name`, orgID)
@@ -132,7 +132,7 @@ func (s *Service) PublicServices(ctx context.Context, orgID int64) ([]ServiceIte
 
 // PublicProviders lists active providers of a service.
 func (s *Service) PublicProviders(ctx context.Context, orgID, serviceID int64) ([]Professional, error) {
-	var out []Professional
+	out := []Professional{}
 	err := s.DB.InTx(ctx, database.TenantContext{OrganizationID: orgID, Role: "public"}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT p.id, p.organization_id, p.user_id, p.display_name, p.timezone, p.active
@@ -162,7 +162,7 @@ func (s *Service) PublicProviders(ctx context.Context, orgID, serviceID int64) (
 // IANA timezone. Slots are absolute instants; the timezone labels the civil
 // calendar the customer is booking in.
 func (s *Service) Availability(ctx context.Context, orgID, providerID, serviceID int64, fromDate, toDate time.Time) ([]Slot, string, error) {
-	var out []Slot
+	out := []Slot{}
 	var tz string
 	err := s.DB.InTx(ctx, database.TenantContext{OrganizationID: orgID, Role: "public"}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT timezone FROM professional WHERE id=$1 AND organization_id=$2`,
@@ -193,7 +193,7 @@ func (s *Service) AdminAvailability(ctx context.Context, p *authz.Principal, pro
 	if !p.CanAccessProvider(providerID) {
 		return nil, ErrForbidden
 	}
-	var out []Slot
+	out := []Slot{}
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
 		slots, err := s.Engine.Slots(ctx, tx, p.OrganizationID, providerID, serviceID, fromDate, toDate, nil)
 		out = slots
@@ -243,7 +243,7 @@ func (s *Service) ListBookings(ctx context.Context, p *authz.Principal, opts Boo
 	if opts.Status != "" {
 		status = opts.Status
 	}
-	var out []BookingView
+	out := []BookingView{}
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT b.id, b.organization_id, b.provider_id, b.service_id, b.customer_id, b.start_at, b.end_at,
@@ -321,7 +321,7 @@ func (s *Service) SearchCustomers(ctx context.Context, p *authz.Principal, term 
 	if limit < 1 || limit > 100 || offset < 0 {
 		return nil, fmt.Errorf("%w: limit must be 1-100 and offset >= 0", ErrInvalidInput)
 	}
-	var out []Customer
+	out := []Customer{}
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT c.id, c.name, COALESCE(c.email::text,''), COALESCE(c.phone,'')
@@ -372,7 +372,7 @@ func (s *Service) ListProfessionals(ctx context.Context, p *authz.Principal) ([]
 	if p == nil || !p.Can(authz.ActionBookingRead) {
 		return nil, ErrForbidden
 	}
-	var out []Professional
+	out := []Professional{}
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id, organization_id, user_id, display_name, timezone, active
 			FROM professional WHERE organization_id=$1 ORDER BY display_name`, p.OrganizationID)
@@ -435,7 +435,7 @@ func (s *Service) CreateProfessional(ctx context.Context, p *authz.Principal, di
 
 // ListServices returns all services of the organization.
 func (s *Service) ListServices(ctx context.Context, p *authz.Principal) ([]ServiceItem, error) {
-	var out []ServiceItem
+	out := []ServiceItem{}
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id, organization_id, name, duration_minutes, buffer_before_minutes, buffer_after_minutes, active
 			FROM service WHERE organization_id=$1 ORDER BY name`, p.OrganizationID)
@@ -611,7 +611,7 @@ func (s *Service) ListRules(ctx context.Context, p *authz.Principal, providerID 
 	if !p.CanAccessProvider(providerID) {
 		return nil, ErrForbidden
 	}
-	var out []AvailabilityRule
+	out := []AvailabilityRule{}
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id, organization_id, provider_id, weekday,
 			to_char(start_local,'HH24:MI'), to_char(end_local,'HH24:MI'), active
@@ -909,6 +909,14 @@ func (s *Service) UpdateSettings(ctx context.Context, p *authz.Principal, patch 
 		return nil, MapPGError(err)
 	}
 	return &out, nil
+}
+
+func (s *Service) WorkerAgeSeconds(ctx context.Context) (float64, error) {
+	var age float64
+	err := s.DB.Pool.QueryRow(ctx, `
+		SELECT COALESCE(EXTRACT(EPOCH FROM (now() - max(last_seen_at))), -1)::float8
+		  FROM worker_heartbeat`).Scan(&age)
+	return age, err
 }
 
 // ProcessOutboxOnce is exposed for tests and a future worker command.

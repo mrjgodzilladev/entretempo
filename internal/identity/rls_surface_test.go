@@ -156,4 +156,27 @@ func TestIdentityRLSSurface(t *testing.T) {
 	if _, err := sessions.Validate(ctx, raw2); err != nil {
 		t.Fatalf("revoking one session must not affect another user: %v", err)
 	}
+
+	// 6. Real-role escalation surface: the runtime role can neither become the
+	// owner nor create objects in the public schema.
+	if _, err := app.Exec(ctx, `SET ROLE ah_owner`); err == nil {
+		t.Fatal("ah_app was able to SET ROLE ah_owner")
+	} else {
+		t.Logf("SET ROLE ah_owner denied: %v", err)
+	}
+	if _, err := app.Exec(ctx, `CREATE TABLE public.rls_escape(id int)`); err == nil {
+		t.Fatal("ah_app was able to create a table in public")
+	} else {
+		t.Logf("CREATE TABLE denied: %v", err)
+	}
+	var member bool
+	if err := owner.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM pg_auth_members m
+		 JOIN pg_roles r ON r.oid=m.roleid JOIN pg_roles u ON u.oid=m.member
+		 WHERE r.rolname='ah_owner' AND u.rolname='ah_app')`).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	if member {
+		t.Fatal("ah_app is a member of ah_owner")
+	}
 }

@@ -4,6 +4,7 @@ package httpserver
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"appointmenthub.local/app/internal/i18n"
 	"appointmenthub.local/app/internal/identity"
 	"appointmenthub.local/app/internal/logging"
+	"appointmenthub.local/app/internal/metrics"
 	"appointmenthub.local/app/internal/scheduling"
 )
 
@@ -35,6 +37,7 @@ type Server struct {
 	sched       *scheduling.Service
 	publicLimit identity.RateLimiter
 	availLimit  identity.RateLimiter
+	metrics     *metrics.Registry
 }
 
 // Deps groups Server dependencies.
@@ -49,6 +52,7 @@ type Deps struct {
 	Scheduling  *scheduling.Service
 	PublicLimit identity.RateLimiter
 	AvailLimit  identity.RateLimiter
+	Metrics     *metrics.Registry
 }
 
 // New builds a Server. Optional dependencies may be nil in unit tests.
@@ -56,7 +60,7 @@ func New(d Deps) *Server {
 	return &Server{
 		cfg: d.Config, log: d.Log, health: d.Health, i18n: d.I18N, static: d.Static,
 		auth: d.Auth, sessions: d.Sessions, sched: d.Scheduling,
-		publicLimit: d.PublicLimit, availLimit: d.AvailLimit,
+		publicLimit: d.PublicLimit, availLimit: d.AvailLimit, metrics: d.Metrics,
 	}
 }
 
@@ -66,6 +70,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleLive)
 	mux.HandleFunc("GET /readyz", s.handleReady)
 	mux.HandleFunc("GET /api/v1/meta", s.handleMeta)
+	if s.metrics != nil && s.cfg.MetricsToken != "" {
+		mux.HandleFunc("GET /metrics", s.handleMetrics)
+	}
 	s.registerAuthRoutes(mux)
 	s.registerPublicRoutes(mux)
 	s.registerAdminRoutes(mux)
@@ -86,8 +93,8 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("/", s.handleNotFound)
 	}
 
-	// Outermost first: request id -> logging -> recover -> security -> timeout.
-	return s.requestID(s.logging(s.recoverer(s.securityHeaders(s.timeout(mux)))))
+	// Outermost first: request id -> metrics -> logging -> recover -> security -> timeout.
+	return s.requestID(s.observeMetrics(s.logging(s.recoverer(s.securityHeaders(s.timeout(mux))))))
 }
 
 func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +119,29 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"locale":  locale,
 		"locales": s.i18n.Locales(),
 	})
+}
+
+// handleMetrics serves Prometheus text only when METRICS_TOKEN is configured
+// and presented as a bearer token. It contains no paths or personal data.
+func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if subtle.ConstantTimeCompare([]byte(token), []byte(s.cfg.MetricsToken)) != 1 {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="metrics"`)
+		s.fail(w, r, apperr.Unauthorized("metrics token required"))
+		return
+	}
+	var gauges []metrics.Gauge
+	if s.sched != nil {
+		if age, err := s.sched.WorkerAgeSeconds(r.Context()); err == nil {
+			gauges = append(gauges, metrics.Gauge{
+				Name:  "entretempo_worker_last_seen_age_seconds",
+				Help:  "Seconds since the outbox worker heartbeat.",
+				Value: age,
+			})
+		}
+	}
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	s.metrics.Render(w, gauges...)
 }
 
 func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {
@@ -206,6 +236,21 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(b)
 	w.bytes += n
 	return n, err
+}
+
+func (s *Server) observeMetrics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		status := sw.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		if s.metrics != nil {
+			s.metrics.ObserveHTTP(r.Method, status, time.Since(start))
+		}
+	})
 }
 
 func (s *Server) logging(next http.Handler) http.Handler {

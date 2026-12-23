@@ -5,6 +5,8 @@ package scheduling
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +30,83 @@ func waitForAdvisoryWaiter(t *testing.T, pool *pgxpool.Pool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("timed out waiting for an advisory lock waiter")
+}
+
+func TestAH3AICSExport(t *testing.T) {
+	f := requireDB(t)
+	ctx := context.Background()
+	created := mustCreate(t, f, input(1, 1, 1, spTime(16, 9), "ah3a-ics"))
+	ics, err := f.svc.BookingICS(ctx, 1, created.ManageToken)
+	if err != nil {
+		t.Fatalf("ics: %v", err)
+	}
+	for _, want := range []string{
+		"BEGIN:VCALENDAR\r\n", "BEGIN:VEVENT\r\n",
+		fmt.Sprintf("UID:booking-%d@entretempo.local\r\n", created.Booking.ID),
+		"DTSTART:", "DTEND:", "SUMMARY:", "STATUS:CONFIRMED", "END:VCALENDAR\r\n",
+	} {
+		if !strings.Contains(ics, want) {
+			t.Errorf("missing %q in:\n%s", want, ics)
+		}
+	}
+	if strings.Contains(ics, "RRULE") {
+		t.Error("recurrence exported although recurring bookings do not exist")
+	}
+	if _, err := f.svc.BookingICS(ctx, 1, "not-a-token"); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("invalid token: %v", err)
+	}
+}
+
+func TestFoldICSObeysOctetLimit(t *testing.T) {
+	line := "SUMMARY:" + strings.Repeat("á", 100)
+	folded := foldICS(line)
+	for _, l := range strings.Split(folded, "\r\n") {
+		if len(l) > 75 {
+			t.Fatalf("line has %d octets: %q", len(l), l)
+		}
+	}
+	if strings.ReplaceAll(folded, "\r\n ", "") != line {
+		t.Fatal("unfolding does not restore the original line")
+	}
+	if got := icsEscape("a,b;c\\d\ne"); got != `a\,b\;c\\d\ne` {
+		t.Fatalf("escape = %q", got)
+	}
+}
+
+func TestAH3AListResponsesAreArrays(t *testing.T) {
+	f := requireDB(t)
+	ctx := context.Background()
+	from := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	to := from.Add(24 * time.Hour)
+	bookings, err := f.svc.ListBookings(ctx, f.admin, BookingListOptions{From: from, To: to})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bookings == nil {
+		t.Fatal("ListBookings returned nil: it would serialize as JSON null")
+	}
+	customers, err := f.svc.SearchCustomers(ctx, f.admin, "ninguém", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if customers == nil {
+		t.Fatal("SearchCustomers returned nil: it would serialize as JSON null")
+	}
+	day := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	slots, _, err := f.svc.Availability(ctx, 1, 1, 1, day, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slots == nil {
+		t.Fatal("Availability returned nil: it would serialize as JSON null")
+	}
+	services, err := f.svc.PublicServices(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if services == nil {
+		t.Fatal("PublicServices returned nil")
+	}
 }
 
 func TestAH3AUpdateServiceAndProfessional(t *testing.T) {

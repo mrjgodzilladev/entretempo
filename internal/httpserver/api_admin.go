@@ -419,6 +419,9 @@ func (s *Server) handleCreateBookingAdmin(w http.ResponseWriter, r *http.Request
 	if res.Replayed {
 		status = http.StatusOK
 	}
+	if s.metrics != nil && !res.Replayed {
+		s.metrics.IncBookingCreated()
+	}
 	writeJSON(w, status, res)
 }
 

@@ -148,6 +148,17 @@ func requestHash(parts ...string) string {
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if s.metrics != nil {
+		mapped := scheduling.MapPGError(err)
+		switch {
+		case errors.Is(mapped, scheduling.ErrUnavailable),
+			errors.Is(mapped, scheduling.ErrLockTimeout),
+			errors.Is(mapped, scheduling.ErrRetry):
+			s.metrics.IncDatabaseError()
+		case errors.Is(err, scheduling.ErrConflict):
+			s.metrics.IncBookingConflict()
+		}
+	}
 	writeError(w, r, s.log, toHTTP(err))
 }
 

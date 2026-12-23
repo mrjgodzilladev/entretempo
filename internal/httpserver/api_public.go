@@ -17,6 +17,7 @@ func (s *Server) registerPublicRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/public/{slug}/bookings", s.handlePublicCreate)
 	mux.HandleFunc("GET /api/v1/public/{slug}/manage/{token}", s.handleManageGet)
 	mux.HandleFunc("GET /api/v1/public/{slug}/manage/{token}/history", s.handleManageHistory)
+	mux.HandleFunc("GET /api/v1/public/{slug}/manage/{token}/booking.ics", s.handleManageICS)
 	mux.HandleFunc("POST /api/v1/public/{slug}/manage/{token}/cancel", s.handleManageCancel)
 	mux.HandleFunc("POST /api/v1/public/{slug}/manage/{token}/reschedule", s.handleManageReschedule)
 }
@@ -159,6 +160,9 @@ func (s *Server) handlePublicCreate(w http.ResponseWriter, r *http.Request) {
 	if res.Replayed {
 		status = http.StatusOK
 	}
+	if s.metrics != nil && !res.Replayed {
+		s.metrics.IncBookingCreated()
+	}
 	writeJSON(w, status, res)
 }
 
@@ -194,6 +198,26 @@ func (s *Server) handleManageHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, events)
+}
+
+func (s *Server) handleManageICS(w http.ResponseWriter, r *http.Request) {
+	org, ok := s.publicOrg(w, r)
+	if !ok {
+		return
+	}
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+s.clientIP(r)) {
+		s.fail(w, r, apperr.RateLimited("too many requests"))
+		return
+	}
+	ics, err := s.sched.BookingICS(r.Context(), org.ID, r.PathValue("token"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="booking.ics"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(ics))
 }
 
 func (s *Server) handleManageCancel(w http.ResponseWriter, r *http.Request) {

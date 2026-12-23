@@ -209,7 +209,7 @@ func (e *Engine) Slots(
 	latest := now.AddDate(0, 0, maxAdvanceDays)
 
 	seen := map[int64]bool{}
-	var slots []Slot
+	slots := []Slot{}
 
 	for d := firstDay; !d.After(lastDay); d = d.AddDate(0, 0, 1) {
 		y, m, dd := d.Date()
