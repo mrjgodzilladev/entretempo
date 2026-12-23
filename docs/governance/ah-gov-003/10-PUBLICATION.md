@@ -24,7 +24,8 @@ real bookings.
 - Repository initialized at the confirmed project root
   (`/home/mrjgodzilla/Documentos/Github/appointmenthub`), branch `main`.
 - Baseline commit `9f95fdd` reconstructed from the baseline snapshot, then
-  incremental commits for scheduling, web console and tests.
+  incremental commits for scheduling, the web console, tests, governance and
+  the public foundation.
 - Remote count: **0**. Nothing was pushed, tagged or deployed.
 - Commit author uses the GitHub noreply address, not a personal e-mail.
 

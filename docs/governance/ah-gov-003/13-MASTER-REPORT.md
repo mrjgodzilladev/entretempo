@@ -109,7 +109,9 @@ Local only, branch `main`:
 - `8bac65f` `feat(scheduling): enforce tenant integrity and booking lifecycle guards`
 - `b89d3a4` `feat(web): add functional admin console`
 - `fa94e74` `test(scheduling): reject bookings in the past`
-- plus the governance/publication commit that contains this report.
+- `4f973e1` `docs(governance): record AH-GOV-003 research, tests and publication audit`
+- `4f680e6` `docs: prepare the public development foundation`
+- plus the follow-up commit that refreshes the publication audit.
 
 ## 10. GitHub state
 

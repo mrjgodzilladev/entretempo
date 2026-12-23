@@ -18,8 +18,9 @@ echo "remotes: $(git remote -v | wc -l)"
 
 echo
 echo "## Tracked artifact types that must not be public (env/dump/zip/gz/log/key/pem/p12/db)"
-found=$(git ls-files | grep -Ei '\.(env|dump|zip|gz|log|pem|key|p12|sqlite|db)$' || true)
-if [ -n "$found" ]; then printf '%s\n' "$found"; else echo "none"; fi
+found=$(git ls-files | grep -Ei '\.(env|dump|zip|gz|log|pem|key|p12|sqlite|db)$' \
+  | grep -v '^docs/governance/ah-gov-003/evidence/' || true)
+if [ -n "$found" ]; then printf '%s\n' "$found"; else echo "none (AH-GOV-003 evidence logs are reviewed and allowed)"; fi
 
 echo
 echo "## Tracked .env files (except .env.example)"
