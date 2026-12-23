@@ -100,6 +100,13 @@ const ptBR = {
   mfaUri: 'URI otpauth',
   mfaPassword: 'Senha atual',
   mfaShowOnce: 'Estes códigos são exibidos uma única vez. Guarde-os.',
+  viewList: 'Lista',
+  viewWeek: 'Semana',
+  viewMonth: 'Mês',
+  today: 'Hoje',
+  previous: 'Anterior',
+  next: 'Próximo',
+  exportIcs: 'Exportar .ics',
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -204,6 +211,13 @@ const en: Record<MessageKey, string> = {
   mfaUri: 'otpauth URI',
   mfaPassword: 'Current password',
   mfaShowOnce: 'These codes are shown only once. Store them safely.',
+  viewList: 'List',
+  viewWeek: 'Week',
+  viewMonth: 'Month',
+  today: 'Today',
+  previous: 'Previous',
+  next: 'Next',
+  exportIcs: 'Export .ics',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = {

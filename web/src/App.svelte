@@ -43,6 +43,8 @@
   // Admin console state.
   let adminFrom = $state('2027-01-01');
   let adminTo = $state('2027-01-31');
+  let agendaView = $state<'list' | 'week' | 'month'>('list');
+  let anchorDate = $state(new Date().toISOString().slice(0, 10));
   let bookings = $state<api.BookingView[]>([]);
   let selected = $state<api.BookingView | null>(null);
   let history = $state<api.HistoryEvent[]>([]);
@@ -166,14 +168,14 @@
 
   const loadCatalog = () =>
     guard(async () => {
-      services = await api.services(orgSlug);
+      services = (await api.services(orgSlug)) ?? [];
       serviceId = services[0] ? String(services[0].id) : '';
       providers = [];
       providerId = '';
       slots = [];
       selectedStart = '';
       if (serviceId) {
-        providers = await api.providers(orgSlug, Number(serviceId));
+        providers = (await api.providers(orgSlug, Number(serviceId))) ?? [];
         providerId = providers[0] ? String(providers[0].id) : '';
       }
     });
@@ -187,7 +189,7 @@
         providers = [];
         return;
       }
-      providers = await api.providers(orgSlug, Number(serviceId));
+      providers = (await api.providers(orgSlug, Number(serviceId))) ?? [];
       providerId = providers[0] ? String(providers[0].id) : '';
     });
 
@@ -198,7 +200,7 @@
         return;
       }
       const result = await api.availability(orgSlug, Number(serviceId), Number(providerId), date);
-      slots = result.slots;
+      slots = result.slots ?? [];
     });
 
   const book = () =>
@@ -238,7 +240,7 @@
         return;
       }
       const result = await api.availability(orgSlug, managed.service_id, managed.provider_id, newDate);
-      newSlots = result.slots;
+      newSlots = result.slots ?? [];
     });
 
   const reschedule = () =>
@@ -261,11 +263,69 @@
   const weekdayLabel = (wd: number): string =>
     new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 7 + wd)));
 
-  const refreshAgenda = async (): Promise<void> => {
-    bookings = await api.listBookings({ from: dayStart(adminFrom), to: dayEnd(adminTo) });
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const dayKey = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parseDay = (s: string): Date => new Date(`${s}T00:00:00`);
+  const addDays = (s: string, n: number): string => {
+    const d = parseDay(s);
+    d.setDate(d.getDate() + n);
+    return dayKey(d);
   };
+  const startOfWeek = (s: string): string => addDays(s, -parseDay(s).getDay());
+  const startOfMonth = (s: string): string => `${s.slice(0, 8)}01`;
+  const rangeFor = (): { from: string; to: string } => {
+    if (agendaView === 'week') {
+      const start = startOfWeek(anchorDate);
+      return { from: start, to: addDays(start, 6) };
+    }
+    if (agendaView === 'month') {
+      const start = startOfWeek(startOfMonth(anchorDate));
+      return { from: start, to: addDays(start, 41) };
+    }
+    return { from: adminFrom, to: adminTo };
+  };
+  const refreshAgenda = async (): Promise<void> => {
+    const { from, to } = rangeFor();
+    bookings = (await api.listBookings({ from: dayStart(from), to: dayEnd(to) })) ?? [];
+  };
+  const setView = (view: 'list' | 'week' | 'month') =>
+    guard(async () => {
+      agendaView = view;
+      await refreshAgenda();
+    });
+  const shiftPeriod = (delta: number) =>
+    guard(async () => {
+      if (agendaView === 'month') {
+        const d = parseDay(anchorDate);
+        d.setMonth(d.getMonth() + delta);
+        anchorDate = dayKey(d);
+      } else {
+        anchorDate = addDays(anchorDate, delta * (agendaView === 'week' ? 7 : 1));
+      }
+      await refreshAgenda();
+    });
+  const goToday = () =>
+    guard(async () => {
+      anchorDate = dayKey(new Date());
+      await refreshAgenda();
+    });
+  const bookingsForDay = (day: string): api.BookingView[] =>
+    bookings.filter((b) => dayKey(new Date(b.start_at)) === day);
+  const weekDays = (): string[] => {
+    const start = startOfWeek(anchorDate);
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  };
+  const monthDays = (): string[] => {
+    const start = startOfWeek(startOfMonth(anchorDate));
+    return Array.from({ length: 42 }, (_, i) => addDays(start, i));
+  };
+  const timeOf = (iso: string): string =>
+    new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+
   const refreshCatalog = async (): Promise<void> => {
-    [adminServices, adminProviders] = await Promise.all([api.listServices(), api.listProfessionals()]);
+    const [svcList, profList] = await Promise.all([api.listServices(), api.listProfessionals()]);
+    adminServices = svcList ?? [];
+    adminProviders = profList ?? [];
     if (!assignService && adminServices[0]) assignService = String(adminServices[0].id);
     if (!assignProvider && adminProviders[0]) assignProvider = String(adminProviders[0].id);
     if (!ruleProvider && adminProviders[0]) ruleProvider = String(adminProviders[0].id);
@@ -273,7 +333,7 @@
   const refreshSelected = async (): Promise<void> => {
     if (!selected) return;
     selected = await api.getBooking(selected.id);
-    history = await api.bookingHistory(selected.id);
+    history = (await api.bookingHistory(selected.id)) ?? [];
   };
 
   const loadAgenda = () => guard(refreshAgenda);
@@ -284,7 +344,7 @@
   const openBooking = (id: number) =>
     guard(async () => {
       selected = await api.getBooking(id);
-      history = await api.bookingHistory(id);
+      history = (await api.bookingHistory(id)) ?? [];
       rescheduleStart = '';
     });
 
@@ -337,7 +397,7 @@
   const loadRulesAction = () =>
     guard(async () => {
       if (!ruleProvider) return;
-      rules = await api.listRules(Number(ruleProvider));
+      rules = (await api.listRules(Number(ruleProvider))) ?? [];
     });
 
   const addRuleAction = () =>
@@ -349,7 +409,7 @@
         start_local: ruleStart,
         end_local: ruleEnd,
       });
-      rules = await api.listRules(Number(ruleProvider));
+      rules = (await api.listRules(Number(ruleProvider))) ?? [];
       notice = t(locale, 'addRule');
     });
 
@@ -388,7 +448,7 @@
 
   const searchCustomersAction = () =>
     guard(async () => {
-      customerResults = await api.searchCustomers(customerQuery);
+      customerResults = (await api.searchCustomers(customerQuery)) ?? [];
     });
 
   const fmt = (iso: string): string =>
@@ -496,6 +556,7 @@
       </dl>
       <div class="row">
         <button onclick={cancelManaged} disabled={managed.status !== 'confirmed'}>{t(locale, 'cancel')}</button>
+        <a href={`/api/v1/public/${encodeURIComponent(orgSlug)}/manage/${encodeURIComponent(manageToken)}/booking.ics`} download>{t(locale, 'exportIcs')}</a>
         <label>{t(locale, 'newDate')}<input type="date" bind:value={newDate} /></label>
         <button onclick={loadNewSlots}>{t(locale, 'loadNewSlots')}</button>
       </div>
@@ -520,11 +581,48 @@
 
       <h3>{t(locale, 'agenda')}</h3>
       <div class="row">
-        <label>{t(locale, 'from')}<input type="date" bind:value={adminFrom} /></label>
-        <label>{t(locale, 'to')}<input type="date" bind:value={adminTo} /></label>
-        <button onclick={loadAgenda}>{t(locale, 'refresh')}</button>
+        <button class={agendaView === 'list' ? 'selected' : ''} onclick={() => setView('list')}>{t(locale, 'viewList')}</button>
+        <button class={agendaView === 'week' ? 'selected' : ''} onclick={() => setView('week')}>{t(locale, 'viewWeek')}</button>
+        <button class={agendaView === 'month' ? 'selected' : ''} onclick={() => setView('month')}>{t(locale, 'viewMonth')}</button>
       </div>
-      {#if bookings.length === 0}
+      {#if agendaView === 'list'}
+        <div class="row">
+          <label>{t(locale, 'from')}<input type="date" bind:value={adminFrom} /></label>
+          <label>{t(locale, 'to')}<input type="date" bind:value={adminTo} /></label>
+          <button onclick={loadAgenda}>{t(locale, 'refresh')}</button>
+        </div>
+      {:else}
+        <div class="row">
+          <button onclick={() => shiftPeriod(-1)} aria-label={t(locale, 'previous')}>←</button>
+          <button onclick={goToday}>{t(locale, 'today')}</button>
+          <button onclick={() => shiftPeriod(1)} aria-label={t(locale, 'next')}>→</button>
+          <span class="mono">{anchorDate}</span>
+        </div>
+      {/if}
+
+      {#if agendaView === 'week'}
+        <div class="calendar-week">
+          {#each weekDays() as day (day)}
+            <div class="cal-col">
+              <h4>{day.slice(5)}</h4>
+              {#each bookingsForDay(day) as b (b.id)}
+                <button class="link" onclick={() => openBooking(b.id)}>{timeOf(b.start_at)} · {b.provider_name}</button>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      {:else if agendaView === 'month'}
+        <div class="calendar-month">
+          {#each monthDays() as day (day)}
+            <div class={day.slice(0, 7) !== anchorDate.slice(0, 7) ? 'cal-cell muted-day' : 'cal-cell'}>
+              <strong>{Number(day.slice(8))}</strong>
+              {#each bookingsForDay(day) as b (b.id)}
+                <button class="link" onclick={() => openBooking(b.id)}>{timeOf(b.start_at)} {b.provider_name}</button>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      {:else if bookings.length === 0}
         <p class="muted">{t(locale, 'noBookings')}</p>
       {:else}
         <ul class="admin-list">

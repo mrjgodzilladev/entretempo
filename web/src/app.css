@@ -271,3 +271,56 @@ button.link {
 button.link:hover {
   text-decoration: underline;
 }
+
+button.selected {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.cal-col {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.4rem;
+  min-height: 6rem;
+  overflow-wrap: anywhere;
+}
+
+.cal-col h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.calendar-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  margin-top: 0.75rem;
+}
+
+.cal-cell {
+  background: var(--paper);
+  min-height: 5rem;
+  padding: 0.3rem;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.cal-cell.muted-day {
+  opacity: 0.5;
+}
+
+@media (max-width: 40rem) {
+  .calendar-week {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
