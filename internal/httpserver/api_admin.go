@@ -23,8 +23,10 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 
 	route("GET /api/v1/admin/professionals", authz.ActionBookingRead, false, s.handleListProfessionals)
 	route("POST /api/v1/admin/professionals", authz.ActionProviderManage, true, s.handleCreateProfessional)
+	route("PATCH /api/v1/admin/professionals/{id}", authz.ActionProviderManage, true, s.handleUpdateProfessional)
 	route("GET /api/v1/admin/services", authz.ActionBookingRead, false, s.handleListServices)
 	route("POST /api/v1/admin/services", authz.ActionServiceManage, true, s.handleCreateService)
+	route("PATCH /api/v1/admin/services/{id}", authz.ActionServiceManage, true, s.handleUpdateService)
 	route("POST /api/v1/admin/service-providers", authz.ActionServiceManage, true, s.handleAssignService)
 	route("GET /api/v1/admin/availability-rules", authz.ActionAvailabilityManage, false, s.handleListRules)
 	route("POST /api/v1/admin/availability-rules", authz.ActionAvailabilityManage, true, s.handleCreateRule)
@@ -54,7 +56,7 @@ func (s *Server) actor(r *http.Request) scheduling.Actor {
 	p := s.principal(r)
 	return scheduling.Actor{
 		Principal: p, OrgID: p.OrganizationID,
-		RequestID: requestIDFrom(r.Context()), IP: clientIP(r),
+		RequestID: requestIDFrom(r.Context()), IP: s.clientIP(r),
 	}
 }
 
@@ -84,6 +86,24 @@ func (s *Server) handleCreateProfessional(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusCreated, v)
 }
 
+func (s *Server) handleUpdateProfessional(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		s.fail(w, r, apperr.Invalid("invalid id"))
+		return
+	}
+	in, ok := decodeJSON[scheduling.ProfessionalPatch](w, r, s.log)
+	if !ok {
+		return
+	}
+	v, err := s.sched.UpdateProfessional(r.Context(), s.principal(r), id, in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
 func (s *Server) handleListServices(w http.ResponseWriter, r *http.Request) {
 	list, err := s.sched.ListServices(r.Context(), s.principal(r))
 	if err != nil {
@@ -109,6 +129,24 @@ func (s *Server) handleCreateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, v)
+}
+
+func (s *Server) handleUpdateService(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		s.fail(w, r, apperr.Invalid("invalid id"))
+		return
+	}
+	in, ok := decodeJSON[scheduling.ServicePatch](w, r, s.log)
+	if !ok {
+		return
+	}
+	v, err := s.sched.UpdateService(r.Context(), s.principal(r), id, in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *Server) handleAssignService(w http.ResponseWriter, r *http.Request) {

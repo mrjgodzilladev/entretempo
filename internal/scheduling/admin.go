@@ -497,6 +497,115 @@ func (s *Service) AssignServiceProvider(ctx context.Context, p *authz.Principal,
 	})
 }
 
+// ServicePatch is a partial service update; nil fields are unchanged.
+type ServicePatch struct {
+	Name         *string `json:"name"`
+	Duration     *int    `json:"duration_minutes"`
+	BufferBefore *int    `json:"buffer_before_minutes"`
+	BufferAfter  *int    `json:"buffer_after_minutes"`
+	Active       *bool   `json:"active"`
+}
+
+// UpdateService applies a partial service change. It takes the organization
+// exclusive lock because the change affects every provider offering it, so it
+// cannot commit in the middle of a booking validation.
+func (s *Service) UpdateService(ctx context.Context, p *authz.Principal, id int64, patch ServicePatch) (*ServiceItem, error) {
+	if p == nil || !p.Can(authz.ActionServiceManage) {
+		return nil, ErrForbidden
+	}
+	if patch.Name != nil {
+		name := strings.TrimSpace(*patch.Name)
+		if name == "" || len(name) > 200 {
+			return nil, fmt.Errorf("%w: name must have 1-200 characters", ErrInvalidInput)
+		}
+		patch.Name = &name
+	}
+	if patch.Duration != nil && (*patch.Duration <= 0 || *patch.Duration > 1440) {
+		return nil, fmt.Errorf("%w: duration must be 1-1440 minutes", ErrInvalidInput)
+	}
+	for _, b := range []*int{patch.BufferBefore, patch.BufferAfter} {
+		if b != nil && (*b < 0 || *b > 1440) {
+			return nil, fmt.Errorf("%w: buffers must be 0-1440 minutes", ErrInvalidInput)
+		}
+	}
+	var out ServiceItem
+	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
+		if err := LockOrgExclusive(ctx, tx, p.OrganizationID); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			UPDATE service SET
+			  name = COALESCE($3, name),
+			  duration_minutes = COALESCE($4, duration_minutes),
+			  buffer_before_minutes = COALESCE($5, buffer_before_minutes),
+			  buffer_after_minutes = COALESCE($6, buffer_after_minutes),
+			  active = COALESCE($7, active),
+			  updated_at = now()
+			 WHERE id=$1 AND organization_id=$2
+			RETURNING id, organization_id, name, duration_minutes, buffer_before_minutes, buffer_after_minutes, active`,
+			id, p.OrganizationID, patch.Name, patch.Duration, patch.BufferBefore, patch.BufferAfter, patch.Active).
+			Scan(&out.ID, &out.OrgID, &out.Name, &out.Duration, &out.BufferBefore, &out.BufferAfter, &out.Active)
+	})
+	if err != nil {
+		return nil, MapPGError(err)
+	}
+	return &out, nil
+}
+
+// ProfessionalPatch is a partial provider update; nil fields are unchanged.
+type ProfessionalPatch struct {
+	DisplayName *string `json:"display_name"`
+	Timezone    *string `json:"timezone"`
+	Active      *bool   `json:"active"`
+}
+
+// UpdateProfessional applies a partial provider change under the provider lock.
+// Deactivating a provider does not cancel existing bookings; it removes future
+// availability. Staff must handle those bookings explicitly.
+func (s *Service) UpdateProfessional(ctx context.Context, p *authz.Principal, id int64, patch ProfessionalPatch) (*Professional, error) {
+	if p == nil || !p.Can(authz.ActionProviderManage) {
+		return nil, ErrForbidden
+	}
+	if patch.DisplayName != nil {
+		name := strings.TrimSpace(*patch.DisplayName)
+		if name == "" || len(name) > 200 {
+			return nil, fmt.Errorf("%w: display name must have 1-200 characters", ErrInvalidInput)
+		}
+		patch.DisplayName = &name
+	}
+	if patch.Timezone != nil {
+		if len(*patch.Timezone) > 64 {
+			return nil, fmt.Errorf("%w: invalid IANA timezone", ErrInvalidInput)
+		}
+		if _, err := time.LoadLocation(*patch.Timezone); err != nil {
+			return nil, fmt.Errorf("%w: invalid IANA timezone", ErrInvalidInput)
+		}
+	}
+	var out Professional
+	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
+		if err := LockOrgShared(ctx, tx, p.OrganizationID); err != nil {
+			return err
+		}
+		if err := LockProvider(ctx, tx, p.OrganizationID, id); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			UPDATE professional SET
+			  display_name = COALESCE($3, display_name),
+			  timezone = COALESCE($4, timezone),
+			  active = COALESCE($5, active),
+			  updated_at = now()
+			 WHERE id=$1 AND organization_id=$2
+			RETURNING id, organization_id, user_id, display_name, timezone, active`,
+			id, p.OrganizationID, patch.DisplayName, patch.Timezone, patch.Active).
+			Scan(&out.ID, &out.OrgID, &out.UserID, &out.DisplayName, &out.Timezone, &out.Active)
+	})
+	if err != nil {
+		return nil, MapPGError(err)
+	}
+	return &out, nil
+}
+
 // ListRules lists a provider's weekly rules.
 func (s *Service) ListRules(ctx context.Context, p *authz.Principal, providerID int64) ([]AvailabilityRule, error) {
 	if !p.CanAccessProvider(providerID) {
