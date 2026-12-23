@@ -1,0 +1,44 @@
+# Final local CI 2026-12-23T15:55:09-03:00
+== gofmt ==
+== go vet ==
+== go test (unit + PostgreSQL integration when configured) ==
+?   	appointmenthub.local/app/cmd/appointmenthub	[no test files]
+?   	appointmenthub.local/app/docs/governance/phase-zero/evidence/scripts	[no test files]
+ok  	appointmenthub.local/app/internal/apperr	0.002s
+?   	appointmenthub.local/app/internal/audit	[no test files]
+ok  	appointmenthub.local/app/internal/authz	(cached)
+ok  	appointmenthub.local/app/internal/config	0.001s
+ok  	appointmenthub.local/app/internal/database	0.007s
+ok  	appointmenthub.local/app/internal/health	(cached)
+ok  	appointmenthub.local/app/internal/httpserver	0.021s
+ok  	appointmenthub.local/app/internal/i18n	(cached)
+ok  	appointmenthub.local/app/internal/identity	1.344s
+ok  	appointmenthub.local/app/internal/logging	0.002s
+ok  	appointmenthub.local/app/internal/migrate	0.587s
+ok  	appointmenthub.local/app/internal/notifications	0.748s
+ok  	appointmenthub.local/app/internal/retention	0.138s
+ok  	appointmenthub.local/app/internal/scheduling	2.535s
+?   	appointmenthub.local/app/migrations	[no test files]
+?   	appointmenthub.local/app/tools/loadgen	[no test files]
+?   	appointmenthub.local/app/web	[no test files]
+== frontend typecheck and build ==
+npm notice run appointmenthub-web@0.1.0 check
+npm notice run svelte-check --tsconfig ./tsconfig.json
+Loading svelte-check in workspace: /home/mrjgodzilla/Documentos/Github/appointmenthub/web
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings
+npm notice run appointmenthub-web@0.1.0 build
+npm notice run vite build
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 114 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                  0.45 kB │ gzip:  0.28 kB
+dist/assets/index-eUUTXmBy.css   3.27 kB │ gzip:  1.19 kB
+dist/assets/index-Di57LY65.js   76.27 kB │ gzip: 27.41 kB
+
+✓ built in 226ms
+== go build ==
+CI OK (skips are reported above, never silently passed)
