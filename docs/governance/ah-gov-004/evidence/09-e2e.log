@@ -1,0 +1,18 @@
+# Playwright E2E on main 2026-12-23T17:39:16-03:00
+== reset entretempo_e2e ==
+== frontend + binary ==
+npm notice run appointmenthub-web@0.1.0 build
+npm notice run vite build
+== migrate, bootstrap, seed ==
+== server on 127.0.0.1:18080 ==
+== playwright ==
+npm notice run appointmenthub-web@0.1.0 npx
+npm notice run 'playwright' test
+
+Running 3 tests using 1 worker
+
+  ✓  1 e2e/console.spec.ts:12:3 › Entretempo console › login and calendar views (446ms)
+  ✓  2 e2e/console.spec.ts:34:3 › Entretempo console › public booking, manage and cancel (495ms)
+  ✓  3 e2e/console.spec.ts:64:3 › Entretempo console › MFA enrollment, logout and challenge login (628ms)
+
+  3 passed (1.9s)

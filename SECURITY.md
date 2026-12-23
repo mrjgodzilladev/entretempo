@@ -33,9 +33,11 @@ if possible, a proof of concept.
 
 ## Known limitations
 
-MFA is experimental and has not been independently reviewed. There is no
-trusted-proxy requirement to run locally, no external penetration test, no
-manual accessibility audit and no final retention policy. See
-`docs/governance/ah-gov-002a/15-M2-READINESS-REPORT.md`,
-`docs/governance/ah-gov-003/07-SECURITY.md` and
-`docs/governance/ah-gov-003a/06-SECURITY.md`.
+MFA is experimental and has not been independently reviewed. Its encryption
+keys can now be rotated, but that is not a substitute for review. Credential
+tables remain outside RLS by a documented architectural decision. There is no
+external penetration test, no manual accessibility audit and no final retention
+policy. See `docs/governance/ah-gov-002a/15-M2-READINESS-REPORT.md`,
+`docs/governance/ah-gov-003/07-SECURITY.md`,
+`docs/governance/ah-gov-003a/06-SECURITY.md` and
+`docs/governance/ah-gov-004/04-SECURITY.md`.

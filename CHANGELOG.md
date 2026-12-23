@@ -12,6 +12,17 @@ been released publicly yet.
 - AH-GOV-003B: owner homologated AH-GOV-003A with caveats, decided the name
   **Entretempo** and adopted Apache-2.0 after a license compatibility review.
 - `NOTICE` with third-party attributions.
+- AH-GOV-004: shared rooms/equipment with a resource occupancy ledger,
+  organization-scoped composite FKs, RLS and cross-provider exclusion tests.
+- Bounded RFC 5545 recurrence preview (strict subset, 366-occurrence and
+  2-year caps, DST gap/fold policy) with an admin endpoint and console UI.
+- Operator privacy tooling: customer export, anonymization, controlled
+  deletion, dry run and audit (`privacy export|anonymize|delete`).
+- MFA encryption-key rotation (`MFA_ENCRYPTION_KEYS`, opportunistic
+  re-encryption, `mfa rotate`) and retention of expired challenges/used
+  recovery codes.
+- Playwright browser E2E in GitHub Actions against a disposable PostgreSQL,
+  covering login/calendar, public booking/manage/cancel and the MFA challenge.
 
 - AH-GOV-003A: experimental TOTP MFA (RFC 6238) with AES-GCM secret storage,
   hashed one-time recovery codes, replay counter, attempt limit, rate limiting,

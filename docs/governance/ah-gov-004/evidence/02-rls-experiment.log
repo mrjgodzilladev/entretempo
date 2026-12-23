@@ -1,0 +1,19 @@
+# Credential RLS experiment 2026-12-23T17:38:12-03:00
+# Role: ah_app (NOSUPERUSER, NOBYPASSRLS). RLS enabled on app_user with an org policy.
+## 1. no tenant context (direct read)
+app_user rows=0
+## 2. tenant context org 1
+app_user rows=1
+## 3. login lookup by e-mail without context (what Login needs)
+rows=0
+## 4. SECURITY DEFINER lookup without context (login could work)
+id=1 org=1 email=a@example.test
+## 5. the same function is callable for another tenant's e-mail under org 1 context
+id=2 org=2 email=b@example.test
+
+## Conclusion
+RLS on app_user works for direct reads (0 without context, 1 with org 1).
+It breaks the pre-authentication lookup, and a SECURITY DEFINER bridge restores
+login but remains callable by the runtime role for any e-mail, so it is not a
+tenant boundary by itself. This reproduces the AH-GOV-003A decision: keep the
+residual documented until authentication gets its own service/role.

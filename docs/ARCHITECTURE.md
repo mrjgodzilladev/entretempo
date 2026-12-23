@@ -26,16 +26,20 @@ is in [architecture/modules.md](architecture/modules.md).
 
 ## Data model
 
-Core tables (migrations `0001`–`0008`):
+Core tables (migrations `0001`–`0010`):
 
 - `organization`, `app_user`, `session`, `password_reset_token`
 - `professional`, `service`, `service_provider`
 - `availability_rule`, `availability_exception`, `holiday`, `block`
 - `customer`, `booking`, `occupancy`, `booking_token`, `idempotency_key`
+- `resource`, `service_resource`, `resource_occupancy`
 - `outbox_message`, `outbox_send_log`, `worker_heartbeat`, `audit_log`
 
-`occupancy` is the single ledger for bookings and blocks. Every active row
-participates in one exclusion constraint:
+`occupancy` is the single ledger for provider time. `resource_occupancy` is
+the parallel ledger for shared rooms/equipment, with the same `[)` range and
+exclusion approach keyed by resource. Every active row in each ledger
+participates in an exclusion constraint, so overlaps are impossible at the
+storage layer. The provider ledger uses:
 
 ```sql
 EXCLUDE USING gist (

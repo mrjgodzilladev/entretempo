@@ -27,11 +27,19 @@ Self-hostable appointment scheduling for solo professionals and small teams.
   notice, maximum horizon and IANA timezones (including DST gaps and folds).
 - Transactional booking with an occupancy ledger and a PostgreSQL exclusion
   constraint: overlapping active bookings are impossible at the storage layer.
+- Shared rooms/equipment: a service can require resources, and bookings compete
+  for them in a second exclusion-constrained ledger across providers.
 - Idempotent creation and rescheduling, cancellation windows, reschedule limits,
   transfer between professionals, completion and no-show.
+- MFA encryption-key rotation (multi-key configuration, opportunistic
+  re-encryption, `mfa rotate`).
+- Operator privacy commands: customer export, anonymization and controlled
+  deletion (dry run by default, never exposed over HTTP).
+- Bounded RFC 5545 recurrence preview (strict subset, 366 occurrences, 2-year
+  horizon, DST gap/fold policy). Series are not persisted yet.
 - A functional web console (public booking, manage link, admin agenda in list/
-  week/month views, catalog, availability, settings, diagnostics and MFA
-  management). It is intentionally plain.
+  week/month views, catalog, resources, availability, recurrence preview,
+  settings, diagnostics and MFA management). It is intentionally plain.
 - Transactional outbox with a local synthetic sender (never real e-mail), an
   experimental signed webhook sender with SSRF-safe dialing, a worker command,
   retention tooling, health checks, structured logs and optional Prometheus
@@ -41,9 +49,8 @@ Self-hostable appointment scheduling for solo professionals and small teams.
 ## What does not exist yet
 
 - Real outbound e-mail/SMS/push and two-way calendar sync.
-- Payments, recurring bookings, seats and shared rooms/equipment.
-- Independently reviewed MFA, manual accessibility audit and a browser E2E
-  suite in CI.
+- Payments, persisted recurring booking series, seats and resource capacity > 1.
+- Independently reviewed MFA and a manual accessibility audit.
 - Any legal, privacy or security certification. See [SECURITY.md](SECURITY.md).
 
 ## Stack
@@ -98,6 +105,15 @@ make ci            # reports skips, never hides them
 Integration tests require both `TEST_DATABASE_URL` (runtime role) and
 `TEST_MIGRATION_URL` (schema owner). **SQLite is not a substitute.** The
 migration test creates and drops schemas in that disposable database.
+
+Browser E2E (Playwright) runs against a real server and disposable database:
+
+```bash
+cd web && npm run test:e2e:install   # once
+ADMIN_DATABASE_URL=... E2E_DATABASE_URL=... E2E_MIGRATION_URL=... ./scripts/e2e.sh
+```
+
+CI runs the same suite with a PostgreSQL service container.
 
 ## Repository layout
 

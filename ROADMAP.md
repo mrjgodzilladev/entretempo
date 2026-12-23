@@ -12,8 +12,9 @@ decisions and user research.
   availability, bookings, occupancy ledger, idempotency, outbox, audit,
   cancellation/rescheduling, admin API and a functional console. AH-GOV-003A
   adds experimental TOTP MFA, a trusted-proxy policy, metrics, calendar views
-  and `.ics` export. Technically ready for private homologation **with
-  caveats**. Not public-ready.
+  and `.ics` export. AH-GOV-004 adds shared resources, a bounded recurrence
+  preview, privacy operator tooling, MFA key rotation and Playwright E2E in CI.
+  Technically ready for private homologation **with caveats**. Not public-ready.
 - **M3 Product surface** — not started. Requires an explicit owner decision.
 
 ## Next (candidate order)

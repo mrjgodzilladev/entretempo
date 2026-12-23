@@ -110,6 +110,11 @@ All routes require a session; unsafe methods require CSRF.
 | POST | `/api/v1/admin/services` | service:manage | create service |
 | PATCH | `/api/v1/admin/services/{id}` | service:manage | update duration/buffers/active under the organization lock |
 | POST | `/api/v1/admin/service-providers` | service:manage | offer a service by a provider |
+| GET | `/api/v1/admin/resources` | booking:read | shared rooms/equipment |
+| POST | `/api/v1/admin/resources` | service:manage | create a resource |
+| PATCH | `/api/v1/admin/resources/{id}` | service:manage | rename/change kind/disable |
+| POST | `/api/v1/admin/service-resources` | service:manage | require a resource by a service |
+| POST | `/api/v1/admin/recurrence/preview` | booking:read | bounded RRULE expansion (strict subset) |
 | GET | `/api/v1/admin/availability-rules?provider_id=` | availability:manage | weekly windows |
 | POST | `/api/v1/admin/availability-rules` | availability:manage | add weekly window |
 | POST | `/api/v1/admin/availability-exceptions` | availability:manage | unavailable/extra date window |

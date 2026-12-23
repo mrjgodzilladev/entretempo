@@ -1,0 +1,26 @@
+# Invariants I1-I15 and resources R1-R7 2026-12-23T17:41:34-03:00
+# counts: bookings=1 occupancy=1 resource_occupancy=1
+                         invariant                         | violations 
+-----------------------------------------------------------+------------
+ I1 overlapping active occupancy                           |          0
+ I2 confirmed booking without exactly one active occupancy |          0
+ I2b active occupancy on a closed booking                  |          0
+ I6 occupancy/kind reference mismatch                      |          0
+ I10 cross-tenant booking -> provider                      |          0
+ I10 cross-tenant booking -> service                       |          0
+ I10 cross-tenant booking -> customer                      |          0
+ I12 occupied does not contain the service interval        |          0
+ I13 status/cancelled_at mismatch                          |          0
+ I14 duplicate active occupancy per booking                |          0
+ I15 duplicate outbox delivery log                         |          0
+
+                         invariant                          | violations 
+------------------------------------------------------------+------------
+ R1 overlapping active resource occupancy                   |          0
+ R2 resource occupancy without exactly one reference        |          0
+ R3 active resource occupancy differs from booking interval |          0
+ R4 duplicate active occupancy per booking/resource         |          0
+ R5 resource occupancy cross-tenant                         |          0
+ R6 service_resource cross-tenant                           |          0
+ R7 confirmed booking missing a required resource row       |          0
+

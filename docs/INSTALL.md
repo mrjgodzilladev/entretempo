@@ -55,11 +55,16 @@ control.
 
 ### MFA
 
-Experimental TOTP MFA is enabled by setting `MFA_ENCRYPTION_KEY` to the base64
-of exactly 32 random bytes (`openssl rand -base64 32`). TOTP secrets are stored
-encrypted with AES-GCM; recovery codes are stored only as SHA-256 hashes and
-shown once. Without the key, MFA endpoints return 503 and users with MFA
-enabled cannot log in (fail closed). MFA has not been independently reviewed.
+Experimental TOTP MFA is enabled by setting `MFA_ENCRYPTION_KEY` (or
+`MFA_ENCRYPTION_KEYS`, current key first) to the base64 of exactly 32 random
+bytes (`openssl rand -base64 32`). TOTP secrets are stored encrypted with
+AES-GCM; recovery codes are stored only as SHA-256 hashes and shown once.
+Without a key, MFA endpoints return 503 and users with MFA enabled cannot log
+in (fail closed). MFA has not been independently reviewed. Rotate keys with:
+
+```bash
+MIGRATION_DATABASE_URL='...' MFA_ENCRYPTION_KEYS='new,old' ./bin/appointmenthub mfa rotate
+```
 
 ### Metrics
 
@@ -118,6 +123,19 @@ MIGRATION_DATABASE_URL='postgres://ah_owner:owner@127.0.0.1:5432/entretempo?sslm
   ./bin/appointmenthub retention
 MIGRATION_DATABASE_URL='...' ./bin/appointmenthub retention apply
 ```
+
+Customer-scoped privacy operations are operator commands (dry run by default;
+`export` writes JSON, use `--out` with 0600 permissions):
+
+```bash
+MIGRATION_DATABASE_URL='...' ./bin/appointmenthub privacy export --org 1 --customer 3 --out cliente.json
+MIGRATION_DATABASE_URL='...' ./bin/appointmenthub privacy anonymize --org 1 --customer 3
+MIGRATION_DATABASE_URL='...' ./bin/appointmenthub privacy anonymize --org 1 --customer 3 --apply
+MIGRATION_DATABASE_URL='...' ./bin/appointmenthub privacy delete --org 1 --customer 4 --apply
+```
+
+Deletion is refused when the customer has bookings; anonymize instead. Legal
+retention periods are still an owner/legal decision.
 
 An experimental signed webhook sender can replace the file sender:
 

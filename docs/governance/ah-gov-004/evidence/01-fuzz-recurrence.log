@@ -1,0 +1,9 @@
+# FuzzRecurrenceExpand 2026-12-23T17:22:15-03:00
+fuzz: elapsed: 0s, gathering baseline coverage: 0/4 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 4/4 completed, now fuzzing with 4 workers
+fuzz: elapsed: 3s, execs: 95146 (31711/sec), new interesting: 101 (total: 105)
+fuzz: elapsed: 6s, execs: 218525 (41128/sec), new interesting: 121 (total: 125)
+fuzz: elapsed: 9s, execs: 288655 (23373/sec), new interesting: 129 (total: 133)
+fuzz: elapsed: 11s, execs: 314710 (13016/sec), new interesting: 137 (total: 141)
+PASS
+ok  	appointmenthub.local/app/internal/scheduling	11.007s
