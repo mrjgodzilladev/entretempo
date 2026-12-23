@@ -315,6 +315,15 @@ func TestAH3Settings(t *testing.T) {
 	}
 }
 
+func TestAH3RejectsPastBooking(t *testing.T) {
+	f := requireDB(t)
+	ctx := context.Background()
+	past := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC) // before testNow
+	if _, err := f.svc.Create(ctx, input(1, 1, 1, past, "ah3-past")); !errors.Is(err, ErrConflict) {
+		t.Fatalf("past booking: %v", err)
+	}
+}
+
 func TestAH3AvailabilityExceptionPreventsBooking(t *testing.T) {
 	f := requireDB(t)
 	ctx := context.Background()
