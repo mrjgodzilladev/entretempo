@@ -149,6 +149,8 @@ func (s *Service) PublicProviders(ctx context.Context, orgID, serviceID int64) (
 			if err := rows.Scan(&v.ID, &v.OrgID, &v.UserID, &v.DisplayName, &v.Timezone, &v.Active); err != nil {
 				return err
 			}
+			// user_id is internal identity and must never reach a public caller.
+			v.UserID = nil
 			out = append(out, v)
 		}
 		return rows.Err()
@@ -200,13 +202,46 @@ func (s *Service) AdminAvailability(ctx context.Context, p *authz.Principal, pro
 	return out, err
 }
 
+// BookingListOptions filters and pages an administrative agenda query.
+type BookingListOptions struct {
+	From       time.Time
+	To         time.Time
+	ProviderID *int64
+	Status     string
+	Limit      int
+	Offset     int
+}
+
+var bookingStatuses = map[string]bool{
+	"confirmed": true, "cancelled": true, "completed": true, "no_show": true, "rescheduled": true,
+}
+
 // ListBookings lists a period for admin, reception or the professional's own agenda.
-func (s *Service) ListBookings(ctx context.Context, p *authz.Principal, from, to time.Time, providerFilter *int64) ([]BookingView, error) {
+func (s *Service) ListBookings(ctx context.Context, p *authz.Principal, opts BookingListOptions) ([]BookingView, error) {
 	if !p.Can(authz.ActionBookingRead) {
 		return nil, ErrForbidden
 	}
-	if providerFilter != nil && !p.CanAccessProvider(*providerFilter) {
+	if opts.ProviderID != nil && !p.CanAccessProvider(*opts.ProviderID) {
 		return nil, ErrForbidden
+	}
+	if opts.From.IsZero() || opts.To.IsZero() || !opts.To.After(opts.From) {
+		return nil, fmt.Errorf("%w: from and to are required and to > from", ErrInvalidInput)
+	}
+	if opts.To.Sub(opts.From) > 366*24*time.Hour {
+		return nil, fmt.Errorf("%w: range is limited to 366 days", ErrInvalidInput)
+	}
+	if opts.Status != "" && !bookingStatuses[opts.Status] {
+		return nil, fmt.Errorf("%w: unknown booking status", ErrInvalidInput)
+	}
+	if opts.Limit == 0 {
+		opts.Limit = 100
+	}
+	if opts.Limit < 1 || opts.Limit > 200 || opts.Offset < 0 {
+		return nil, fmt.Errorf("%w: limit must be 1-200 and offset >= 0", ErrInvalidInput)
+	}
+	var status any
+	if opts.Status != "" {
+		status = opts.Status
 	}
 	var out []BookingView
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
@@ -220,7 +255,9 @@ func (s *Service) ListBookings(ctx context.Context, p *authz.Principal, from, to
 			  JOIN service sv ON sv.id=b.service_id
 			 WHERE b.organization_id=$1 AND b.start_at >= $2 AND b.start_at < $3
 			   AND ($4::bigint IS NULL OR b.provider_id=$4)
-			 ORDER BY b.start_at`, p.OrganizationID, from, to, providerFilter)
+			   AND ($5::text IS NULL OR b.status=$5)
+			 ORDER BY b.start_at, b.id
+			 LIMIT $6 OFFSET $7`, p.OrganizationID, opts.From, opts.To, opts.ProviderID, status, opts.Limit, opts.Offset)
 		if err != nil {
 			return err
 		}
@@ -239,10 +276,50 @@ func (s *Service) ListBookings(ctx context.Context, p *authz.Principal, from, to
 	return out, err
 }
 
+// GetBooking returns one booking with its joined labels.
+func (s *Service) GetBooking(ctx context.Context, p *authz.Principal, bookingID int64) (*BookingView, error) {
+	if p == nil || !p.Can(authz.ActionBookingRead) {
+		return nil, ErrForbidden
+	}
+	var out BookingView
+	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
+		var providerID int64
+		if err := tx.QueryRow(ctx, `SELECT provider_id FROM booking WHERE id=$1 AND organization_id=$2`,
+			bookingID, p.OrganizationID).Scan(&providerID); err != nil {
+			return asNotFound(err)
+		}
+		if !p.CanAccessProvider(providerID) {
+			return ErrForbidden
+		}
+		return tx.QueryRow(ctx, `
+			SELECT b.id, b.organization_id, b.provider_id, b.service_id, b.customer_id, b.start_at, b.end_at,
+			       b.status, b.version, b.provider_timezone_snapshot,
+			       c.name, COALESCE(c.email::text,''), pr.display_name, sv.name
+			  FROM booking b
+			  JOIN customer c ON c.id=b.customer_id
+			  JOIN professional pr ON pr.id=b.provider_id
+			  JOIN service sv ON sv.id=b.service_id
+			 WHERE b.id=$1 AND b.organization_id=$2`, bookingID, p.OrganizationID).
+			Scan(&out.ID, &out.OrganizationID, &out.ProviderID, &out.ServiceID, &out.CustomerID,
+				&out.StartAt, &out.EndAt, &out.Status, &out.Version, &out.ProviderTimezone,
+				&out.CustomerName, &out.CustomerEmail, &out.ProviderName, &out.ServiceName)
+	})
+	if err != nil {
+		return nil, MapPGError(err)
+	}
+	return &out, nil
+}
+
 // SearchCustomers searches by name/email, scoped for professionals.
-func (s *Service) SearchCustomers(ctx context.Context, p *authz.Principal, term string) ([]Customer, error) {
+func (s *Service) SearchCustomers(ctx context.Context, p *authz.Principal, term string, limit, offset int) ([]Customer, error) {
 	if !p.Can(authz.ActionCustomerRead) {
 		return nil, ErrForbidden
+	}
+	if limit == 0 {
+		limit = 20
+	}
+	if limit < 1 || limit > 100 || offset < 0 {
+		return nil, fmt.Errorf("%w: limit must be 1-100 and offset >= 0", ErrInvalidInput)
 	}
 	var out []Customer
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
@@ -253,7 +330,7 @@ func (s *Service) SearchCustomers(ctx context.Context, p *authz.Principal, term 
 			   AND (c.name ILIKE '%'||$2||'%' OR c.email::text ILIKE '%'||$2||'%')
 			   AND ($3::bigint IS NULL OR EXISTS (
 			         SELECT 1 FROM booking b WHERE b.customer_id=c.id AND b.provider_id=$3))
-			 ORDER BY c.name LIMIT 20`, p.OrganizationID, term, p.ProviderID)
+			 ORDER BY c.name, c.id LIMIT $4 OFFSET $5`, p.OrganizationID, term, p.ProviderID, limit, offset)
 		if err != nil {
 			return err
 		}
@@ -292,6 +369,9 @@ func (s *Service) Diagnostics(ctx context.Context, p *authz.Principal) (*Diagnos
 
 // ListProfessionals returns the organization's providers.
 func (s *Service) ListProfessionals(ctx context.Context, p *authz.Principal) ([]Professional, error) {
+	if p == nil || !p.Can(authz.ActionBookingRead) {
+		return nil, ErrForbidden
+	}
 	var out []Professional
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id, organization_id, user_id, display_name, timezone, active
@@ -305,6 +385,10 @@ func (s *Service) ListProfessionals(ctx context.Context, p *authz.Principal) ([]
 			if err := rows.Scan(&v.ID, &v.OrgID, &v.UserID, &v.DisplayName, &v.Timezone, &v.Active); err != nil {
 				return err
 			}
+			// Only administrators manage account links; everyone else sees the agenda.
+			if p.Role != authz.RoleAdmin {
+				v.UserID = nil
+			}
 			out = append(out, v)
 		}
 		return rows.Err()
@@ -317,8 +401,12 @@ func (s *Service) CreateProfessional(ctx context.Context, p *authz.Principal, di
 	if !p.Can(authz.ActionProviderManage) {
 		return nil, ErrForbidden
 	}
-	if strings.TrimSpace(displayName) == "" {
-		return nil, fmt.Errorf("%w: display name required", ErrInvalidInput)
+	displayName = strings.TrimSpace(displayName)
+	if displayName == "" || len(displayName) > 200 {
+		return nil, fmt.Errorf("%w: display name must have 1-200 characters", ErrInvalidInput)
+	}
+	if len(timezone) > 64 {
+		return nil, fmt.Errorf("%w: invalid IANA timezone", ErrInvalidInput)
 	}
 	if _, err := time.LoadLocation(timezone); err != nil {
 		return nil, fmt.Errorf("%w: invalid IANA timezone", ErrInvalidInput)
@@ -372,8 +460,12 @@ func (s *Service) CreateService(ctx context.Context, p *authz.Principal, name st
 	if !p.Can(authz.ActionServiceManage) {
 		return nil, ErrForbidden
 	}
-	if strings.TrimSpace(name) == "" || duration <= 0 || before < 0 || after < 0 {
-		return nil, ErrInvalidInput
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 200 {
+		return nil, fmt.Errorf("%w: name must have 1-200 characters", ErrInvalidInput)
+	}
+	if duration <= 0 || duration > 1440 || before < 0 || after < 0 || before > 1440 || after > 1440 {
+		return nil, fmt.Errorf("%w: duration must be 1-1440 minutes and buffers 0-1440", ErrInvalidInput)
 	}
 	var out ServiceItem
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
@@ -448,6 +540,12 @@ func (s *Service) CreateRule(ctx context.Context, p *authz.Principal, providerID
 	}
 	var out AvailabilityRule
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
+		if err := LockOrgShared(ctx, tx, p.OrganizationID); err != nil {
+			return err
+		}
+		if err := LockProvider(ctx, tx, p.OrganizationID, providerID); err != nil {
+			return err
+		}
 		var ok bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM professional WHERE id=$1 AND organization_id=$2)`, providerID, p.OrganizationID).Scan(&ok); err != nil || !ok {
 			return ErrNotFound
@@ -470,6 +568,9 @@ func (s *Service) CreateException(ctx context.Context, p *authz.Principal, provi
 	if kind != "unavailable" && kind != "extra" {
 		return ErrInvalidInput
 	}
+	if len(reason) > 500 {
+		return fmt.Errorf("%w: reason is too long", ErrInvalidInput)
+	}
 	if kind == "extra" && (start == nil || end == nil) {
 		return ErrInvalidInput
 	}
@@ -480,6 +581,12 @@ func (s *Service) CreateException(ctx context.Context, p *authz.Principal, provi
 		return ErrInvalidInput
 	}
 	return s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
+		if err := LockOrgShared(ctx, tx, p.OrganizationID); err != nil {
+			return err
+		}
+		if err := LockProvider(ctx, tx, p.OrganizationID, providerID); err != nil {
+			return err
+		}
 		var ok bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM professional WHERE id=$1 AND organization_id=$2)`, providerID, p.OrganizationID).Scan(&ok); err != nil || !ok {
 			return ErrNotFound
@@ -499,6 +606,9 @@ func (s *Service) CreateBlock(ctx context.Context, p *authz.Principal, providerI
 	}
 	if !to.After(from) {
 		return nil, ErrInvalidInput
+	}
+	if to.Sub(from) > 366*24*time.Hour || len(reason) > 500 {
+		return nil, fmt.Errorf("%w: block is limited to 366 days and reason to 500 characters", ErrInvalidInput)
 	}
 	var out Block
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
@@ -542,6 +652,9 @@ func (s *Service) CreateGlobalBlock(ctx context.Context, p *authz.Principal, fro
 	}
 	if !to.After(from) {
 		return 0, ErrInvalidInput
+	}
+	if to.Sub(from) > 366*24*time.Hour || len(reason) > 500 {
+		return 0, fmt.Errorf("%w: block is limited to 366 days and reason to 500 characters", ErrInvalidInput)
 	}
 	count := 0
 	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
@@ -591,6 +704,102 @@ func (s *Service) CreateGlobalBlock(ctx context.Context, p *authz.Principal, fro
 		return 0, MapPGError(err)
 	}
 	return count, nil
+}
+
+// OrganizationSettings is the operational policy of the organization.
+type OrganizationSettings struct {
+	Timezone             string `json:"timezone"`
+	Locale               string `json:"locale"`
+	MinNoticeMinutes     int    `json:"min_notice_minutes"`
+	MaxAdvanceDays       int    `json:"max_advance_days"`
+	SlotIncrementMinutes int    `json:"slot_increment_minutes"`
+	CancelWindowHours    int    `json:"cancel_window_hours"`
+	RescheduleLimit      int    `json:"reschedule_limit"`
+}
+
+// Settings reads the organization policy (admin only).
+func (s *Service) Settings(ctx context.Context, p *authz.Principal) (*OrganizationSettings, error) {
+	if p == nil || !p.Can(authz.ActionSettingsManage) {
+		return nil, ErrForbidden
+	}
+	var out OrganizationSettings
+	if err := s.DB.Pool.QueryRow(ctx, `
+		SELECT timezone, locale, min_notice_minutes, max_advance_days,
+		       slot_increment_minutes, cancel_window_hours, reschedule_limit
+		  FROM organization WHERE id=$1`, p.OrganizationID).
+		Scan(&out.Timezone, &out.Locale, &out.MinNoticeMinutes, &out.MaxAdvanceDays,
+			&out.SlotIncrementMinutes, &out.CancelWindowHours, &out.RescheduleLimit); err != nil {
+		return nil, asNotFound(err)
+	}
+	return &out, nil
+}
+
+// SettingsPatch is a partial policy update; nil fields are unchanged.
+type SettingsPatch struct {
+	Timezone             *string `json:"timezone"`
+	Locale               *string `json:"locale"`
+	MinNoticeMinutes     *int    `json:"min_notice_minutes"`
+	MaxAdvanceDays       *int    `json:"max_advance_days"`
+	SlotIncrementMinutes *int    `json:"slot_increment_minutes"`
+	CancelWindowHours    *int    `json:"cancel_window_hours"`
+	RescheduleLimit      *int    `json:"reschedule_limit"`
+}
+
+// UpdateSettings validates and applies a partial policy update (admin only).
+func (s *Service) UpdateSettings(ctx context.Context, p *authz.Principal, patch SettingsPatch) (*OrganizationSettings, error) {
+	if p == nil || !p.Can(authz.ActionSettingsManage) {
+		return nil, ErrForbidden
+	}
+	if patch.Timezone != nil {
+		if len(*patch.Timezone) > 64 {
+			return nil, fmt.Errorf("%w: invalid IANA timezone", ErrInvalidInput)
+		}
+		if _, err := time.LoadLocation(*patch.Timezone); err != nil {
+			return nil, fmt.Errorf("%w: invalid IANA timezone", ErrInvalidInput)
+		}
+	}
+	if patch.Locale != nil && *patch.Locale != "pt-BR" && *patch.Locale != "en" {
+		return nil, fmt.Errorf("%w: locale must be pt-BR or en", ErrInvalidInput)
+	}
+	bounds := []struct {
+		v        *int
+		min, max int
+	}{
+		{patch.MinNoticeMinutes, 0, 43200},
+		{patch.MaxAdvanceDays, 1, 3650},
+		{patch.SlotIncrementMinutes, 5, 1440},
+		{patch.CancelWindowHours, 0, 8760},
+		{patch.RescheduleLimit, 0, 100},
+	}
+	for _, b := range bounds {
+		if b.v != nil && (*b.v < b.min || *b.v > b.max) {
+			return nil, fmt.Errorf("%w: value out of range %d-%d", ErrInvalidInput, b.min, b.max)
+		}
+	}
+	var out OrganizationSettings
+	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
+			UPDATE organization SET
+			  timezone = COALESCE($2, timezone),
+			  locale = COALESCE($3, locale),
+			  min_notice_minutes = COALESCE($4, min_notice_minutes),
+			  max_advance_days = COALESCE($5, max_advance_days),
+			  slot_increment_minutes = COALESCE($6, slot_increment_minutes),
+			  cancel_window_hours = COALESCE($7, cancel_window_hours),
+			  reschedule_limit = COALESCE($8, reschedule_limit),
+			  updated_at = now()
+			 WHERE id=$1
+			RETURNING timezone, locale, min_notice_minutes, max_advance_days,
+			          slot_increment_minutes, cancel_window_hours, reschedule_limit`,
+			p.OrganizationID, patch.Timezone, patch.Locale, patch.MinNoticeMinutes, patch.MaxAdvanceDays,
+			patch.SlotIncrementMinutes, patch.CancelWindowHours, patch.RescheduleLimit).
+			Scan(&out.Timezone, &out.Locale, &out.MinNoticeMinutes, &out.MaxAdvanceDays,
+				&out.SlotIncrementMinutes, &out.CancelWindowHours, &out.RescheduleLimit)
+	})
+	if err != nil {
+		return nil, MapPGError(err)
+	}
+	return &out, nil
 }
 
 // ProcessOutboxOnce is exposed for tests and a future worker command.

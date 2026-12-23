@@ -64,6 +64,25 @@ func decodeJSON[T any](w http.ResponseWriter, r *http.Request, log *slog.Logger)
 	return v, true
 }
 
+// optionalReason reads an optional {"reason": "..."} body. It reports false
+// only when a body was present and invalid.
+func (s *Server) optionalReason(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if r.ContentLength <= 0 {
+		return "", true
+	}
+	in, ok := decodeJSON[struct {
+		Reason string `json:"reason"`
+	}](w, r, s.log)
+	if !ok {
+		return "", false
+	}
+	if len(in.Reason) > 500 {
+		writeError(w, r, s.log, apperr.Invalid("reason is too long"))
+		return "", false
+	}
+	return in.Reason, true
+}
+
 func pathID(r *http.Request, name string) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 	return id, err == nil && id > 0
@@ -110,13 +129,15 @@ func toHTTP(err error) *apperr.Error {
 	case errors.Is(err, identity.ErrInvalidInput), errors.Is(err, scheduling.ErrInvalidInput):
 		return apperr.Invalid("invalid input")
 	case errors.Is(err, scheduling.ErrConflict):
-		return apperr.Conflict("time slot no longer available")
+		return apperr.New(apperr.CodeBookingConflict, http.StatusConflict, "time slot no longer available")
 	case errors.Is(err, scheduling.ErrIdempotencyReuse):
-		return apperr.New(apperr.Code("idempotency_key_reuse"), http.StatusUnprocessableEntity, "idempotency key reused with a different payload")
+		return apperr.New(apperr.CodeIdempotencyReuse, http.StatusUnprocessableEntity, "idempotency key reused with a different payload")
 	case errors.Is(err, scheduling.ErrCancelWindow):
-		return apperr.Conflict("cancellation window passed")
+		return apperr.New(apperr.CodeCancellationWindow, http.StatusConflict, "cancellation window passed")
 	case errors.Is(err, scheduling.ErrRescheduleLimit):
-		return apperr.Conflict("reschedule limit reached")
+		return apperr.New(apperr.CodeRescheduleLimit, http.StatusConflict, "reschedule limit reached")
+	case errors.Is(err, scheduling.ErrInvalidTransition):
+		return apperr.New(apperr.CodeInvalidTransition, http.StatusConflict, "invalid booking state transition")
 	case errors.Is(err, scheduling.ErrInvalidToken):
 		return apperr.NotFound("resource not found")
 	case errors.Is(err, scheduling.ErrNotFound), errors.Is(err, pgx.ErrNoRows):
@@ -128,6 +149,18 @@ func toHTTP(err error) *apperr.Error {
 	case errors.Is(err, identity.ErrInvalidResetToken):
 		return apperr.Invalid("invalid or expired token")
 	default:
+		// Infrastructure failures can surface as raw pgx errors from paths that
+		// do not map them in the domain layer. Map them here so an outage is a
+		// 503, never a 500.
+		mapped := scheduling.MapPGError(err)
+		switch {
+		case errors.Is(mapped, scheduling.ErrUnavailable),
+			errors.Is(mapped, scheduling.ErrLockTimeout),
+			errors.Is(mapped, scheduling.ErrRetry):
+			return apperr.Unavailable("temporarily unavailable; retry")
+		case errors.Is(mapped, scheduling.ErrConflict):
+			return apperr.New(apperr.CodeBookingConflict, http.StatusConflict, "time slot no longer available")
+		}
 		return apperr.From(err)
 	}
 }

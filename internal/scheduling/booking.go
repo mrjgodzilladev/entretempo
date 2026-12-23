@@ -12,6 +12,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -23,16 +24,17 @@ import (
 )
 
 var (
-	ErrConflict         = errors.New("booking conflict")
-	ErrIdempotencyReuse = errors.New("idempotency key reused with a different payload")
-	ErrRetry            = errors.New("retryable transaction error")
-	ErrLockTimeout      = errors.New("lock timeout")
-	ErrCancelWindow     = errors.New("cancellation window passed")
-	ErrForbidden        = errors.New("forbidden")
-	ErrNotFound         = errors.New("not found")
-	ErrInvalidInput     = errors.New("invalid input")
-	ErrUnavailable      = errors.New("database unavailable")
-	ErrRescheduleLimit  = errors.New("reschedule limit reached")
+	ErrConflict          = errors.New("booking conflict")
+	ErrIdempotencyReuse  = errors.New("idempotency key reused with a different payload")
+	ErrRetry             = errors.New("retryable transaction error")
+	ErrLockTimeout       = errors.New("lock timeout")
+	ErrCancelWindow      = errors.New("cancellation window passed")
+	ErrForbidden         = errors.New("forbidden")
+	ErrNotFound          = errors.New("not found")
+	ErrInvalidInput      = errors.New("invalid input")
+	ErrUnavailable       = errors.New("database unavailable")
+	ErrRescheduleLimit   = errors.New("reschedule limit reached")
+	ErrInvalidTransition = errors.New("invalid booking state transition")
 )
 
 // Service is the booking application service.
@@ -119,14 +121,29 @@ type CreateResult struct {
 
 // Create books a slot transactionally. Availability is revalidated at commit.
 func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, error) {
-	if strings.TrimSpace(in.CustomerName) == "" {
-		return nil, fmt.Errorf("%w: customer name required", ErrInvalidInput)
+	in.CustomerName = strings.TrimSpace(in.CustomerName)
+	if in.CustomerName == "" || len(in.CustomerName) > 200 {
+		return nil, fmt.Errorf("%w: customer name must have 1-200 characters", ErrInvalidInput)
 	}
-	if _, err := mail.ParseAddress(in.CustomerEmail); err != nil {
+	addr, err := mail.ParseAddress(in.CustomerEmail)
+	if err != nil || len(in.CustomerEmail) > 254 {
 		return nil, fmt.Errorf("%w: valid customer email required", ErrInvalidInput)
+	}
+	in.CustomerEmail = strings.ToLower(addr.Address)
+	if len(in.CustomerPhone) > 40 {
+		return nil, fmt.Errorf("%w: customer phone is too long", ErrInvalidInput)
+	}
+	if len(in.Notes) > 2000 {
+		return nil, fmt.Errorf("%w: notes are too long", ErrInvalidInput)
+	}
+	if in.Start.IsZero() {
+		return nil, fmt.Errorf("%w: start is required", ErrInvalidInput)
 	}
 	if in.IdempotencyKey == "" || len(in.IdempotencyKey) > 200 || in.RequestHash == "" {
 		return nil, fmt.Errorf("%w: idempotency key and request hash required", ErrInvalidInput)
+	}
+	if strings.ContainsFunc(in.IdempotencyKey, unicode.IsControl) {
+		return nil, fmt.Errorf("%w: idempotency key contains control characters", ErrInvalidInput)
 	}
 	if in.Source == "" {
 		in.Source = "public"
@@ -138,7 +155,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	now := s.Now()
 
 	var result CreateResult
-	err := s.DB.InTx(ctx, database.TenantContext{OrganizationID: in.OrgID, Role: role, ProviderID: in.ProviderScope}, func(tx pgx.Tx) error {
+	err = s.DB.InTx(ctx, database.TenantContext{OrganizationID: in.OrgID, Role: role, ProviderID: in.ProviderScope}, func(tx pgx.Tx) error {
 		if err := LockOrgShared(ctx, tx, in.OrgID); err != nil {
 			return err
 		}
@@ -294,6 +311,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 
 // Cancel cancels a booking by admin/reception/professional or by manage token.
 func (s *Service) Cancel(ctx context.Context, a Actor, bookingID int64, reason string) (*Booking, error) {
+	if len(reason) > 500 {
+		return nil, fmt.Errorf("%w: reason is too long", ErrInvalidInput)
+	}
 	var out Booking
 	err := s.DB.InTx(ctx, database.TenantContext{OrganizationID: a.OrgID, Role: a.role(), ProviderID: a.providerScope()}, func(tx pgx.Tx) error {
 		if err := LockOrgShared(ctx, tx, a.OrgID); err != nil {
@@ -382,6 +402,183 @@ func (s *Service) Cancel(ctx context.Context, a Actor, bookingID int64, reason s
 	return &out, nil
 }
 
+// HistoryEvent is one audit entry of a booking, safe for staff and token
+// holders (no IP, no request id, no user identifiers).
+type HistoryEvent struct {
+	ID        int64           `json:"id"`
+	Action    string          `json:"action"`
+	ActorKind string          `json:"actor_kind"`
+	Before    json.RawMessage `json:"before,omitempty"`
+	After     json.RawMessage `json:"after,omitempty"`
+	CreatedAt time.Time       `json:"created_at"`
+}
+
+func scanHistory(ctx context.Context, q database.Querier, orgID, bookingID int64) ([]HistoryEvent, error) {
+	out := []HistoryEvent{}
+	rows, err := q.Query(ctx, `
+		SELECT id, action, actor_kind, before, after, created_at
+		  FROM audit_log
+		 WHERE organization_id=$1 AND entity='booking' AND entity_id=$2
+		 ORDER BY id`, orgID, bookingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e HistoryEvent
+		var before, after []byte
+		if err := rows.Scan(&e.ID, &e.Action, &e.ActorKind, &before, &after, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		if len(before) > 0 {
+			e.Before = json.RawMessage(before)
+		}
+		if len(after) > 0 {
+			e.After = json.RawMessage(after)
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// History returns the audit trail of a booking for a staff principal.
+func (s *Service) History(ctx context.Context, p *authz.Principal, bookingID int64) ([]HistoryEvent, error) {
+	if p == nil || !p.Can(authz.ActionBookingRead) {
+		return nil, ErrForbidden
+	}
+	var out []HistoryEvent
+	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
+		var providerID int64
+		if err := tx.QueryRow(ctx, `SELECT provider_id FROM booking WHERE id=$1 AND organization_id=$2`,
+			bookingID, p.OrganizationID).Scan(&providerID); err != nil {
+			return asNotFound(err)
+		}
+		if !p.CanAccessProvider(providerID) {
+			return ErrForbidden
+		}
+		var err error
+		out, err = scanHistory(ctx, tx, p.OrganizationID, bookingID)
+		return err
+	})
+	if err != nil {
+		return nil, MapPGError(err)
+	}
+	return out, nil
+}
+
+// HistoryByToken returns the audit trail for the holder of a valid manage token.
+func (s *Service) HistoryByToken(ctx context.Context, orgID int64, raw string) ([]HistoryEvent, error) {
+	var out []HistoryEvent
+	err := s.DB.InTx(ctx, database.TenantContext{OrganizationID: orgID, Role: "public"}, func(tx pgx.Tx) error {
+		var bookingID int64
+		if err := tx.QueryRow(ctx, `
+			SELECT booking_id FROM booking_token
+			 WHERE token_hash=$1 AND organization_id=$2
+			   AND revoked_at IS NULL AND used_at IS NULL AND expires_at > now()`,
+			hashBookingToken(raw), orgID).Scan(&bookingID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrInvalidToken
+			}
+			return err
+		}
+		var err error
+		out, err = scanHistory(ctx, tx, orgID, bookingID)
+		return err
+	})
+	if err != nil {
+		return nil, MapPGError(err)
+	}
+	return out, nil
+}
+
+// closeBooking applies a terminal staff transition (completed or no_show).
+// It is idempotent for the same target state, requires the appointment to have
+// started, and keeps the occupancy ledger untouched: the slot was consumed.
+func (s *Service) closeBooking(ctx context.Context, p *authz.Principal, bookingID int64, target, reason string) (*Booking, error) {
+	if p == nil || !p.Can(authz.ActionBookingComplete) {
+		return nil, ErrForbidden
+	}
+	now := s.Now()
+	var out Booking
+	err := s.DB.InTx(ctx, tenantFor(p), func(tx pgx.Tx) error {
+		if err := LockOrgShared(ctx, tx, p.OrganizationID); err != nil {
+			return err
+		}
+		var providerID int64
+		if err := tx.QueryRow(ctx, `SELECT provider_id FROM booking WHERE id=$1 AND organization_id=$2`,
+			bookingID, p.OrganizationID).Scan(&providerID); err != nil {
+			return asNotFound(err)
+		}
+		if !p.CanAccessProvider(providerID) {
+			return ErrForbidden
+		}
+		if err := LockProvider(ctx, tx, p.OrganizationID, providerID); err != nil {
+			return err
+		}
+		var status string
+		var start time.Time
+		if err := tx.QueryRow(ctx, `SELECT status, start_at FROM booking WHERE id=$1 FOR UPDATE`, bookingID).
+			Scan(&status, &start); err != nil {
+			return asNotFound(err)
+		}
+		if status == target {
+			b, err := loadBooking(ctx, tx, p.OrganizationID, bookingID)
+			if err != nil {
+				return err
+			}
+			out = *b
+			return nil
+		}
+		if status != "confirmed" {
+			return fmt.Errorf("%w: booking is %s", ErrInvalidTransition, status)
+		}
+		if now.Before(start) {
+			return fmt.Errorf("%w: cannot close a booking before its start", ErrInvalidInput)
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE booking SET status=$2, version=version+1, updated_at=now()
+			 WHERE id=$1 AND status='confirmed'`, bookingID, target); err != nil {
+			return err
+		}
+		b, err := loadBooking(ctx, tx, p.OrganizationID, bookingID)
+		if err != nil {
+			return err
+		}
+		version := b.Version
+		if err := notifications.Enqueue(ctx, tx, notifications.Message{
+			OrganizationID: p.OrganizationID, DedupeKey: fmt.Sprintf("booking:%d:%s:v%d", bookingID, target, version),
+			Kind: "booking." + target, BookingID: &bookingID, BookingVersion: &version,
+			Payload: map[string]any{"booking_id": bookingID, "start_at": b.StartAt.UTC().Format(time.RFC3339)},
+		}); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, tx, audit.Event{
+			OrganizationID: p.OrganizationID, ActorUserID: &p.UserID, ActorKind: "user",
+			Action: "booking." + target, Entity: "booking", EntityID: &bookingID,
+			Before: map[string]any{"status": "confirmed"},
+			After:  map[string]any{"status": target, "reason": reason},
+		}); err != nil {
+			return err
+		}
+		out = *b
+		return nil
+	})
+	if err != nil {
+		return nil, MapPGError(err)
+	}
+	return &out, nil
+}
+
+// Complete marks a started booking as completed.
+func (s *Service) Complete(ctx context.Context, p *authz.Principal, bookingID int64, reason string) (*Booking, error) {
+	return s.closeBooking(ctx, p, bookingID, "completed", reason)
+}
+
+// NoShow marks a started booking as a no-show.
+func (s *Service) NoShow(ctx context.Context, p *authz.Principal, bookingID int64, reason string) (*Booking, error) {
+	return s.closeBooking(ctx, p, bookingID, "no_show", reason)
+}
+
 // RescheduleResult returns the updated booking and, for token flows, the rotated link.
 type RescheduleResult struct {
 	Booking     Booking `json:"booking"`
@@ -393,6 +590,12 @@ type RescheduleResult struct {
 // Token flows accept an Idempotency-Key: retrying a committed operation recovers
 // the booking and receives a fresh manage token instead of losing access.
 func (s *Service) Reschedule(ctx context.Context, a Actor, bookingID int64, newStart time.Time, reason string) (*RescheduleResult, error) {
+	if len(reason) > 500 {
+		return nil, fmt.Errorf("%w: reason is too long", ErrInvalidInput)
+	}
+	if newStart.IsZero() {
+		return nil, fmt.Errorf("%w: start is required", ErrInvalidInput)
+	}
 	now := s.Now()
 	var out RescheduleResult
 	var actorTokenHash []byte
@@ -933,6 +1136,9 @@ func MapPGError(err error) error {
 	var connErr *pgconn.ConnectError
 	if errors.As(err, &connErr) {
 		return ErrUnavailable
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
 	}
 	return err
 }

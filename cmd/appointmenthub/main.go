@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // embed the IANA database: provider timezones must resolve on minimal images
 
 	"github.com/jackc/pgx/v5"
 

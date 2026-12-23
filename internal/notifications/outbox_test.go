@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"appointmenthub.local/app/internal/database"
@@ -273,6 +274,41 @@ func TestFileSender(t *testing.T) {
 	}
 	if err := (&FileSender{}).Send(context.Background(), Mail{}); err == nil {
 		t.Fatal("empty path must fail")
+	}
+}
+
+// TestEnqueueDeduplicates proves that enqueueing the same logical message
+// repeatedly in one transaction writes exactly one row (the first wins).
+func TestEnqueueDeduplicates(t *testing.T) {
+	ctx, owner, app, orgID := setupOutbox(t)
+	db := &database.DB{Pool: app}
+	err := db.InTx(ctx, database.TenantContext{OrganizationID: orgID, Role: "system"}, func(tx pgx.Tx) error {
+		for i := 0; i < 3; i++ {
+			if err := Enqueue(ctx, tx, Message{
+				OrganizationID: orgID, DedupeKey: "dup-1", Kind: "booking.confirmed",
+				Payload: map[string]any{"attempt": i},
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	var n int
+	var payload []byte
+	if err := owner.QueryRow(ctx, `SELECT count(*) FROM outbox_message WHERE dedupe_key='dup-1'`).Scan(&n); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("rows = %d, want 1", n)
+	}
+	if err := owner.QueryRow(ctx, `SELECT payload FROM outbox_message WHERE dedupe_key='dup-1'`).Scan(&payload); err != nil {
+		t.Fatalf("payload: %v", err)
+	}
+	if string(payload) != `{"attempt": 0}` {
+		t.Fatalf("payload = %s, want the first attempt", payload)
 	}
 }
 

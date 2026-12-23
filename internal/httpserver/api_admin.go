@@ -32,11 +32,17 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	route("POST /api/v1/admin/blocks", authz.ActionBlockCreate, true, s.handleCreateBlock)
 	route("GET /api/v1/admin/bookings", authz.ActionBookingRead, false, s.handleListBookings)
 	route("POST /api/v1/admin/bookings", authz.ActionBookingCreate, true, s.handleCreateBookingAdmin)
+	route("GET /api/v1/admin/bookings/{id}", authz.ActionBookingRead, false, s.handleGetBooking)
+	route("GET /api/v1/admin/bookings/{id}/history", authz.ActionBookingRead, false, s.handleBookingHistory)
 	route("POST /api/v1/admin/bookings/{id}/cancel", authz.ActionBookingCancel, true, s.handleCancelBooking)
 	route("POST /api/v1/admin/bookings/{id}/reschedule", authz.ActionBookingReschedule, true, s.handleRescheduleBooking)
 	route("POST /api/v1/admin/bookings/{id}/transfer", authz.ActionBookingReschedule, true, s.handleTransferBooking)
+	route("POST /api/v1/admin/bookings/{id}/complete", authz.ActionBookingComplete, true, s.handleCompleteBooking)
+	route("POST /api/v1/admin/bookings/{id}/no-show", authz.ActionBookingComplete, true, s.handleNoShowBooking)
 	route("GET /api/v1/admin/customers", authz.ActionCustomerRead, false, s.handleSearchCustomers)
 	route("GET /api/v1/admin/diagnostics", authz.ActionSettingsManage, false, s.handleDiagnostics)
+	route("GET /api/v1/admin/settings", authz.ActionSettingsManage, false, s.handleGetSettings)
+	route("PATCH /api/v1/admin/settings", authz.ActionSettingsManage, true, s.handleUpdateSettings)
 	route("GET /api/v1/admin/availability", authz.ActionBookingRead, false, s.handleAdminAvailability)
 }
 
@@ -237,12 +243,94 @@ func (s *Server) handleListBookings(w http.ResponseWriter, r *http.Request) {
 	if id, ok := queryInt(r, "provider_id"); ok {
 		providerFilter = &id
 	}
-	list, err := s.sched.ListBookings(r.Context(), s.principal(r), from, to, providerFilter)
+	limit, offset := 0, 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			s.fail(w, r, apperr.Invalid("limit must be an integer"))
+			return
+		}
+		limit = v
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			s.fail(w, r, apperr.Invalid("offset must be an integer"))
+			return
+		}
+		offset = v
+	}
+	list, err := s.sched.ListBookings(r.Context(), s.principal(r), scheduling.BookingListOptions{
+		From: from, To: to, ProviderID: providerFilter,
+		Status: r.URL.Query().Get("status"), Limit: limit, Offset: offset,
+	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) handleGetBooking(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		s.fail(w, r, apperr.Invalid("invalid id"))
+		return
+	}
+	v, err := s.sched.GetBooking(r.Context(), s.principal(r), id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *Server) handleBookingHistory(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		s.fail(w, r, apperr.Invalid("invalid id"))
+		return
+	}
+	events, err := s.sched.History(r.Context(), s.principal(r), id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, events)
+}
+
+func (s *Server) handleCompleteBooking(w http.ResponseWriter, r *http.Request) {
+	s.closeBooking(w, r, false)
+}
+
+func (s *Server) handleNoShowBooking(w http.ResponseWriter, r *http.Request) {
+	s.closeBooking(w, r, true)
+}
+
+func (s *Server) closeBooking(w http.ResponseWriter, r *http.Request, noShow bool) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		s.fail(w, r, apperr.Invalid("invalid id"))
+		return
+	}
+	reason, ok := s.optionalReason(w, r)
+	if !ok {
+		return
+	}
+	var (
+		b   *scheduling.Booking
+		err error
+	)
+	if noShow {
+		b, err = s.sched.NoShow(r.Context(), s.principal(r), id, reason)
+	} else {
+		b, err = s.sched.Complete(r.Context(), s.principal(r), id, reason)
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
 }
 
 func (s *Server) handleCreateBookingAdmin(w http.ResponseWriter, r *http.Request) {
@@ -283,7 +371,7 @@ func (s *Server) handleCreateBookingAdmin(w http.ResponseWriter, r *http.Request
 		Notes: in.Notes, Source: source, CreatedBy: &p.UserID,
 		Role: string(p.Role), ProviderScope: p.ProviderID, IdempotencyKey: key,
 		RequestHash: requestHash("admin", in.CustomerEmail, in.CustomerName, in.Notes,
-			strconv.FormatInt(in.ProviderID, 10), strconv.FormatInt(in.ServiceID, 10), start.UTC().Format(time.RFC3339)),
+			strconv.FormatInt(in.ProviderID, 10), strconv.FormatInt(in.ServiceID, 10), start.UTC().Format(time.RFC3339Nano)),
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -302,15 +390,9 @@ func (s *Server) handleCancelBooking(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, apperr.Invalid("invalid id"))
 		return
 	}
-	var reason string
-	if r.ContentLength > 0 {
-		in, ok := decodeJSON[struct {
-			Reason string `json:"reason"`
-		}](w, r, s.log)
-		if !ok {
-			return
-		}
-		reason = in.Reason
+	reason, ok := s.optionalReason(w, r)
+	if !ok {
+		return
 	}
 	b, err := s.sched.Cancel(r.Context(), s.actor(r), id, reason)
 	if err != nil {
@@ -327,7 +409,8 @@ func (s *Server) handleRescheduleBooking(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	in, ok := decodeJSON[struct {
-		Start string `json:"start"`
+		Start  string `json:"start"`
+		Reason string `json:"reason"`
 	}](w, r, s.log)
 	if !ok {
 		return
@@ -339,7 +422,7 @@ func (s *Server) handleRescheduleBooking(w http.ResponseWriter, r *http.Request)
 	}
 	actor := s.actor(r)
 	actor.IdempotencyKey = r.Header.Get("Idempotency-Key")
-	res, err := s.sched.Reschedule(r.Context(), actor, id, start, "")
+	res, err := s.sched.Reschedule(r.Context(), actor, id, start, in.Reason)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -369,7 +452,24 @@ func (s *Server) handleTransferBooking(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSearchCustomers(w http.ResponseWriter, r *http.Request) {
-	list, err := s.sched.SearchCustomers(r.Context(), s.principal(r), r.URL.Query().Get("q"))
+	limit, offset := 0, 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			s.fail(w, r, apperr.Invalid("limit must be an integer"))
+			return
+		}
+		limit = v
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			s.fail(w, r, apperr.Invalid("offset must be an integer"))
+			return
+		}
+		offset = v
+	}
+	list, err := s.sched.SearchCustomers(r.Context(), s.principal(r), r.URL.Query().Get("q"), limit, offset)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -384,6 +484,28 @@ func (s *Server) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	v, err := s.sched.Settings(r.Context(), s.principal(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	in, ok := decodeJSON[scheduling.SettingsPatch](w, r, s.log)
+	if !ok {
+		return
+	}
+	v, err := s.sched.UpdateSettings(r.Context(), s.principal(r), in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *Server) handleAdminAvailability(w http.ResponseWriter, r *http.Request) {

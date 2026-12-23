@@ -20,6 +20,12 @@ const (
 	CodeConflict     Code = "conflict"
 	CodeUnavailable  Code = "unavailable"
 	CodeRateLimited  Code = "rate_limited"
+
+	CodeBookingConflict    Code = "booking_conflict"
+	CodeCancellationWindow Code = "cancellation_window_passed"
+	CodeRescheduleLimit    Code = "reschedule_limit_reached"
+	CodeIdempotencyReuse   Code = "idempotency_key_reuse"
+	CodeInvalidTransition  Code = "invalid_transition"
 )
 
 // Error is a safe client-facing error with an optional internal cause.

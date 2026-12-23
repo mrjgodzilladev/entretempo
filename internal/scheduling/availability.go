@@ -206,7 +206,7 @@ func (e *Engine) Slots(
 	durationD := time.Duration(duration) * time.Minute
 	increment := time.Duration(incrementMinutes) * time.Minute
 	earliest := now.Add(time.Duration(minNoticeMinutes) * time.Minute)
-	latest := now.Add(time.Duration(maxAdvanceDays) * 24 * time.Hour)
+	latest := now.AddDate(0, 0, maxAdvanceDays)
 
 	seen := map[int64]bool{}
 	var slots []Slot

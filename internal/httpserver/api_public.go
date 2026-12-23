@@ -16,6 +16,7 @@ func (s *Server) registerPublicRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/public/{slug}/availability", s.handlePublicAvailability)
 	mux.HandleFunc("POST /api/v1/public/{slug}/bookings", s.handlePublicCreate)
 	mux.HandleFunc("GET /api/v1/public/{slug}/manage/{token}", s.handleManageGet)
+	mux.HandleFunc("GET /api/v1/public/{slug}/manage/{token}/history", s.handleManageHistory)
 	mux.HandleFunc("POST /api/v1/public/{slug}/manage/{token}/cancel", s.handleManageCancel)
 	mux.HandleFunc("POST /api/v1/public/{slug}/manage/{token}/reschedule", s.handleManageReschedule)
 }
@@ -148,7 +149,7 @@ func (s *Server) handlePublicCreate(w http.ResponseWriter, r *http.Request) {
 		CustomerName: in.CustomerName, CustomerEmail: in.CustomerEmail, CustomerPhone: in.CustomerPhone,
 		Notes: in.Notes, Source: "public", Role: "public", IdempotencyKey: key,
 		RequestHash: requestHash("public", in.CustomerEmail, in.CustomerName, in.Notes,
-			strconv.FormatInt(in.ProviderID, 10), strconv.FormatInt(in.ServiceID, 10), start.UTC().Format(time.RFC3339)),
+			strconv.FormatInt(in.ProviderID, 10), strconv.FormatInt(in.ServiceID, 10), start.UTC().Format(time.RFC3339Nano)),
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -166,6 +167,10 @@ func (s *Server) handleManageGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+clientIP(r)) {
+		s.fail(w, r, apperr.RateLimited("too many requests"))
+		return
+	}
 	b, err := s.sched.GetByToken(r.Context(), org.ID, r.PathValue("token"))
 	if err != nil {
 		s.fail(w, r, err)
@@ -174,8 +179,33 @@ func (s *Server) handleManageGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, b)
 }
 
+func (s *Server) handleManageHistory(w http.ResponseWriter, r *http.Request) {
+	org, ok := s.publicOrg(w, r)
+	if !ok {
+		return
+	}
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+clientIP(r)) {
+		s.fail(w, r, apperr.RateLimited("too many requests"))
+		return
+	}
+	events, err := s.sched.HistoryByToken(r.Context(), org.ID, r.PathValue("token"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, events)
+}
+
 func (s *Server) handleManageCancel(w http.ResponseWriter, r *http.Request) {
 	org, ok := s.publicOrg(w, r)
+	if !ok {
+		return
+	}
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+clientIP(r)) {
+		s.fail(w, r, apperr.RateLimited("too many requests"))
+		return
+	}
+	reason, ok := s.optionalReason(w, r)
 	if !ok {
 		return
 	}
@@ -187,7 +217,7 @@ func (s *Server) handleManageCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	b, err := s.sched.Cancel(r.Context(), scheduling.Actor{
 		TokenRaw: token, OrgID: org.ID, RequestID: requestIDFrom(r.Context()), IP: clientIP(r),
-	}, bookingID, "")
+	}, bookingID, reason)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -200,13 +230,18 @@ func (s *Server) handleManageReschedule(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	if s.availLimit != nil && !s.availLimit.Allow(r.Context(), "manage:"+clientIP(r)) {
+		s.fail(w, r, apperr.RateLimited("too many requests"))
+		return
+	}
 	key := r.Header.Get("Idempotency-Key")
 	if key == "" || len(key) > 200 {
 		s.fail(w, r, apperr.Invalid("Idempotency-Key header required"))
 		return
 	}
 	in, ok := decodeJSON[struct {
-		Start string `json:"start"`
+		Start  string `json:"start"`
+		Reason string `json:"reason"`
 	}](w, r, s.log)
 	if !ok {
 		return
@@ -225,7 +260,7 @@ func (s *Server) handleManageReschedule(w http.ResponseWriter, r *http.Request) 
 	res, err := s.sched.Reschedule(r.Context(), scheduling.Actor{
 		TokenRaw: token, OrgID: org.ID, RequestID: requestIDFrom(r.Context()), IP: clientIP(r),
 		IdempotencyKey: key,
-	}, bookingID, start, "")
+	}, bookingID, start, in.Reason)
 	if err != nil {
 		s.fail(w, r, err)
 		return
