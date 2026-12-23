@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Protótipo navegável da experiência pública de agendamento do Entretempo (dados sintéticos).">
+<title>Entretempo · Protótipo público (Papel &amp; Tinta)</title>
+<style>
+  :root {
+    --paper: #F7F3EA;
+    --ink: #1E1B16;
+    --muted: #6B5F52;
+    --terracotta: #9C4527;
+    --forest: #2F4B3A;
+    --sand: #DED3BF;
+    --danger: #8C2F1B;
+    --focus: #1F4FC4;
+    --radius: 3px;
+    --space: 1rem;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 17px/1.55 "Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 24px 20px 64px; }
+  header.masthead { border-bottom: 1px solid var(--ink); padding-bottom: 12px; margin-bottom: 24px; }
+  .brand { font: 500 34px/1.1 Fraunces, ui-serif, Georgia, "Times New Roman", serif; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 6px 0 0; font-size: 15px; }
+  .proto {
+    display: inline-block; border: 1px solid var(--terracotta); color: var(--terracotta);
+    font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+    padding: 3px 8px; margin-bottom: 16px; border-radius: var(--radius);
+  }
+  h2 { font: 500 24px/1.2 Fraunces, ui-serif, Georgia, serif; margin: 32px 0 8px; }
+  h3 { font-size: 15px; text-transform: uppercase; letter-spacing: .07em; margin: 24px 0 8px; color: var(--muted); }
+  p { margin: 8px 0; }
+  .steps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 8px; font-size: 13px; }
+  .steps li { color: var(--muted); }
+  .steps li[aria-current="step"] { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+  .steps li + li::before { content: "→"; margin-right: 6px; color: var(--muted); }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  legend { padding: 0; }
+  .choice {
+    display: flex; gap: 12px; align-items: baseline; border: 1px solid var(--sand);
+    background: #FBF8F1; padding: 14px 16px; margin: 8px 0; border-radius: var(--radius);
+    cursor: pointer; min-height: 44px;
+  }
+  .choice:hover { border-color: var(--muted); }
+  .choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--terracotta); }
+  .choice input { accent-color: var(--terracotta); margin: 4px 0 0; }
+  .choice strong { display: block; font-weight: 600; }
+  .choice span { color: var(--muted); font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip, .slot {
+    font: inherit; background: #FBF8F1; color: var(--ink); border: 1px solid var(--sand);
+    border-radius: var(--radius); padding: 10px 14px; min-height: 44px; cursor: pointer;
+  }
+  .chip[aria-pressed="true"], .slot[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .slot { font-variant-numeric: tabular-nums; min-width: 84px; }
+  .slot[disabled] { color: #9c9184; text-decoration: line-through; cursor: not-allowed; background: transparent; }
+  .date-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+  label.field { display: block; margin: 12px 0; }
+  label.field span { display: block; font-size: 14px; margin-bottom: 4px; }
+  input[type="date"], input[type="text"], input[type="email"] {
+    font: inherit; width: 100%; padding: 11px 12px; min-height: 44px; color: var(--ink);
+    background: #FBF8F1; border: 1px solid var(--sand); border-radius: var(--radius);
+  }
+  input:focus-visible, button:focus-visible, a:focus-visible, .choice:focus-within {
+    outline: 2px solid var(--focus); outline-offset: 2px;
+  }
+  .btn {
+    font: inherit; border: 1px solid var(--ink); border-radius: var(--radius); cursor: pointer;
+    padding: 12px 20px; min-height: 44px; background: transparent; color: var(--ink);
+  }
+  .btn.primary { background: var(--terracotta); border-color: var(--terracotta); color: #fff; }
+  .btn.primary:hover { background: #82381F; }
+  .btn.quiet { border-color: transparent; text-decoration: underline; text-underline-offset: 4px; padding: 8px 4px; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+  .summary { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 16px 0; margin: 20px 0; }
+  .summary dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0; }
+  .summary dt { color: var(--muted); }
+  .summary dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .tz { color: var(--muted); font-size: 14px; border-left: 2px solid var(--sand); padding-left: 10px; margin: 16px 0; }
+  .notice { border: 1px solid var(--sand); background: #FBF8F1; padding: 12px 14px; border-radius: var(--radius); margin: 16px 0; }
+  .notice.ok { border-color: var(--forest); }
+  .notice.error { border-color: var(--danger); color: var(--danger); }
+  .notice[hidden], [hidden] { display: none !important; }
+  .empty { border: 1px dashed var(--sand); padding: 24px; text-align: center; color: var(--muted); }
+  .demo {
+    margin-top: 48px; border-top: 1px dashed var(--sand); padding-top: 16px;
+    font-size: 14px; color: var(--muted);
+  }
+  .demo .chips { margin-top: 8px; }
+  .demo .chip { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+  footer { margin-top: 48px; font-size: 13px; color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) {
+    .panel { animation: rise 160ms ease-out; }
+    @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <p class="proto">Protótipo · dados sintéticos · nenhuma reserva real</p>
+    <h1 class="brand">Estúdio Aurora</h1>
+    <p class="sub">Rua Fictícia, 42 · São Paulo · <time datetime="2026-12-22">terça, 22 de dezembro</time></p>
+  </header>
+
+  <main id="main">
+    <ol class="steps" aria-label="Etapas do agendamento">
+      <li id="step1" aria-current="step">Serviço</li>
+      <li id="step2">Profissional</li>
+      <li id="step3">Horário</li>
+      <li id="step4">Confirmação</li>
+    </ol>
+
+    <section id="panel-service" class="panel" aria-labelledby="h-service">
+      <h2 id="h-service">Escolha um serviço</h2>
+      <fieldset>
+        <legend class="sr-only" style="position:absolute;left:-9999px">Serviços disponíveis</legend>
+        <label class="choice"><input type="radio" name="service" value="consultoria" checked>
+          <span><strong>Consultoria inicial</strong><span>60 min · presencial ou vídeo</span></span></label>
+        <label class="choice"><input type="radio" name="service" value="sessao">
+          <span><strong>Sessão de acompanhamento</strong><span>45 min · retorno</span></span></label>
+        <label class="choice"><input type="radio" name="service" value="expressa">
+          <span><strong>Expressa</strong><span>30 min · dúvida pontual</span></span></label>
+      </fieldset>
+      <div class="actions"><button class="btn primary" id="to-provider">Continuar</button></div>
+    </section>
+
+    <section id="panel-provider" class="panel" aria-labelledby="h-provider" hidden>
+      <h2 id="h-provider">Com quem você quer atendimento?</h2>
+      <div class="chips" role="group" aria-label="Profissionais">
+        <button class="chip" aria-pressed="true">Ana Fictícia</button>
+        <button class="chip" aria-pressed="false">Bruno Fictício</button>
+      </div>
+      <p class="tz">Ana atende em <strong>America/Sao_Paulo</strong>. Os horários abaixo são mostrados no seu fuso local.</p>
+      <div class="actions">
+        <button class="btn quiet" data-back="service">Voltar</button>
+        <button class="btn primary" id="to-time">Ver horários</button>
+      </div>
+    </section>
+
+    <section id="panel-time" class="panel" aria-labelledby="h-time" hidden>
+      <h2 id="h-time">Escolha data e horário</h2>
+      <div class="date-row">
+        <label class="field"><span>Data</span><input type="date" id="date" value="2026-12-23" min="2026-12-22"></label>
+        <button class="btn" id="load-slots">Ver horários</button>
+      </div>
+      <div id="slots-live" aria-live="polite">
+        <div id="slots" class="chips" role="group" aria-label="Horários disponíveis" style="margin-top:16px">
+          <button class="slot" aria-pressed="false">09:00</button>
+          <button class="slot" aria-pressed="false">10:00</button>
+          <button class="slot" aria-pressed="false">11:30</button>
+          <button class="slot" aria-pressed="false">14:00</button>
+          <button class="slot" disabled title="Já reservado">15:00</button>
+          <button class="slot" aria-pressed="false">16:30</button>
+        </div>
+      </div>
+      <div id="no-slots" class="empty" hidden>Não há horários livres nesta data. Tente outro dia.</div>
+      <p class="tz">Horários exibidos no seu fuso · <strong id="tz-label">America/Sao_Paulo</strong>. O profissional está em <strong>America/Sao_Paulo</strong>.</p>
+      <div class="actions">
+        <button class="btn quiet" data-back="provider">Voltar</button>
+        <button class="btn primary" id="to-confirm" disabled>Continuar</button>
+      </div>
+    </section>
+
+    <section id="panel-confirm" class="panel" aria-labelledby="h-confirm" hidden>
+      <h2 id="h-confirm">Confirme seus dados</h2>
+      <div class="summary" aria-label="Resumo">
+        <dl>
+          <dt>Serviço</dt><dd id="sum-service">Consultoria inicial · 60 min</dd>
+          <dt>Profissional</dt><dd>Ana Fictícia</dd>
+          <dt>Data</dt><dd id="sum-date">23/12/2026</dd>
+          <dt>Horário</dt><dd id="sum-time">09:00</dd>
+          <dt>Fuso</dt><dd>America/Sao_Paulo</dd>
+        </dl>
+      </div>
+      <label class="field"><span>Seu nome</span><input type="text" id="name" value="Cliente Fictício" autocomplete="name" required></label>
+      <label class="field"><span>E-mail para confirmação</span><input type="email" id="email" value="cliente@example.test" autocomplete="email" required aria-describedby="email-hint"></label>
+      <p id="email-hint" class="tz">Nenhum e-mail real será enviado neste protótipo.</p>
+      <div id="form-error" class="notice error" role="alert" hidden>Informe um e-mail válido para continuar.</div>
+      <div class="actions">
+        <button class="btn quiet" data-back="time">Voltar</button>
+        <button class="btn primary" id="reserve">Confirmar reserva</button>
+      </div>
+    </section>
+
+    <section id="panel-done" class="panel" aria-labelledby="h-done" hidden>
+      <h2 id="h-done">Reserva confirmada</h2>
+      <div class="notice ok" role="status">
+        <strong>Consultoria inicial</strong> · 23/12/2026 às 09:00 · Ana Fictícia<br>
+        Código de gestão sintético: <code>DEMO-TOKEN-7F3A</code>
+      </div>
+      <p>Você pode cancelar ou reagendar até <strong>24 horas</strong> antes do atendimento.</p>
+      <div class="actions">
+        <button class="btn" id="open-manage">Gerenciar reserva</button>
+        <button class="btn quiet" id="restart">Nova reserva</button>
+      </div>
+    </section>
+
+    <section id="panel-manage" class="panel" aria-labelledby="h-manage" hidden>
+      <h2 id="h-manage">Gerenciar reserva</h2>
+      <div class="summary">
+        <dl>
+          <dt>Serviço</dt><dd>Consultoria inicial · 60 min</dd>
+          <dt>Quando</dt><dd>23/12/2026 · 09:00</dd>
+          <dt>Status</dt><dd id="manage-status">Confirmada</dd>
+        </dl>
+      </div>
+      <div class="actions">
+        <button class="btn" id="reschedule">Reagendar para 24/12 · 10:00</button>
+        <button class="btn" id="cancel">Cancelar reserva</button>
+        <button class="btn quiet" id="back-home">Início</button>
+      </div>
+      <div id="manage-notice" class="notice" aria-live="polite" hidden></div>
+    </section>
+  </main>
+
+  <aside class="demo" aria-label="Controles de demonstração do protótipo">
+    <strong>Demonstração (somente protótipo):</strong> estados que não dependem do fluxo.
+    <div class="chips">
+      <button class="chip" data-demo="no-slots">Sem disponibilidade</button>
+      <button class="chip" data-demo="net-error">Falha de rede</button>
+      <button class="chip" data-demo="taken">Horário acabou de ser reservado</button>
+    </div>
+    <div id="demo-notice" class="notice" aria-live="polite" hidden></div>
+  </aside>
+
+  <footer>Entretempo · protótipo de experiência pública · dados 100% sintéticos. Sem backend nesta página.</footer>
+</div>
+
+<script>
+(() => {
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const panels = ['service', 'provider', 'time', 'confirm', 'done', 'manage'];
+  const steps = { service: 1, provider: 2, time: 3, confirm: 4, done: 4, manage: 4 };
+  let selectedTime = '';
+
+  function show(name, focus = true) {
+    for (const p of panels) {
+      const panel = $('#panel-' + p);
+      if (panel) panel.hidden = p !== name;
+    }
+    $$('.steps li').forEach((li, i) => {
+      li.toggleAttribute('aria-current', i + 1 === steps[name]);
+      if (i + 1 === steps[name]) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    });
+    if (focus) $('#panel-' + name).querySelector('h2')?.focus?.();
+  }
+
+  function serviceLabel() {
+    const v = $('input[name="service"]:checked')?.value;
+    if (v === 'sessao') return 'Sessão de acompanhamento · 45 min';
+    if (v === 'expressa') return 'Expressa · 30 min';
+    return 'Consultoria inicial · 60 min';
+  }
+
+  $('#to-provider').addEventListener('click', () => show('provider'));
+  $('#to-time').addEventListener('click', () => show('time'));
+  $$('[data-back]').forEach(b => b.addEventListener('click', () => show(b.dataset.back)));
+
+  $$('.chip[aria-pressed]').forEach(c => c.addEventListener('click', () => {
+    $$('.chip[aria-pressed]').forEach(o => o.setAttribute('aria-pressed', String(o === c)));
+  }));
+
+  $$('.slot').forEach(s => s.addEventListener('click', () => {
+    $$('.slot').forEach(o => o.setAttribute('aria-pressed', String(o === s)));
+    selectedTime = s.textContent.trim();
+    $('#to-confirm').disabled = false;
+  }));
+
+  $('#load-slots').addEventListener('click', () => {
+    $('#no-slots').hidden = true;
+    $('#slots').hidden = false;
+    $('#slots-live').setAttribute('aria-live', 'polite');
+  });
+
+  $('#to-confirm').addEventListener('click', () => {
+    $('#sum-service').textContent = serviceLabel();
+    $('#sum-date').textContent = $('#date').value.split('-').reverse().join('/');
+    $('#sum-time').textContent = selectedTime;
+    show('confirm');
+  });
+
+  $('#reserve').addEventListener('click', () => {
+    const email = $('#email');
+    const invalid = !email.value.includes('@');
+    $('#form-error').hidden = !invalid;
+    if (invalid) { email.focus(); return; }
+    show('done');
+  });
+
+  $('#open-manage').addEventListener('click', () => show('manage'));
+  $('#restart').addEventListener('click', () => { show('service'); });
+  $('#back-home').addEventListener('click', () => show('service'));
+
+  $('#cancel').addEventListener('click', () => {
+    $('#manage-status').textContent = 'Cancelada';
+    $('#manage-notice').hidden = false;
+    $('#manage-notice').textContent = 'Reserva cancelada (demonstração). Nenhum efeito real.';
+    $('#reschedule').disabled = true; $('#cancel').disabled = true;
+  });
+
+  $('#reschedule').addEventListener('click', () => {
+    $('#manage-status').textContent = 'Confirmada · 24/12/2026 10:00';
+    $('#manage-notice').hidden = false;
+    $('#manage-notice').textContent = 'Reagendada (demonstração). Um novo link de gestão seria emitido.';
+  });
+
+  $$('[data-demo]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.demo;
+    const n = $('#demo-notice');
+    n.hidden = false;
+    if (k === 'no-slots') {
+      $('#slots').hidden = true; $('#no-slots').hidden = false;
+      n.textContent = 'Estado: sem disponibilidade para a data escolhida.';
+      show('time');
+    } else if (k === 'net-error') {
+      n.className = 'notice error';
+      n.textContent = 'Falha de rede simulada: não foi possível carregar os horários. Tente novamente.';
+    } else if (k === 'taken') {
+      n.className = 'notice error';
+      n.textContent = 'O horário escolhido acabou de ser reservado. Escolha outro — a disponibilidade é apenas uma sugestão até a confirmação do servidor.';
+      $$('.slot')[0].disabled = true;
+    }
+  }));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# build output
+bin/
+# frontend
+web/node_modules/
+web/dist/
+# local configuration and secrets
+.env
+.env.*
+!.env.example
+# test and runtime artifacts
+coverage.out
+*.test
+*.log
+# editor/OS
+.DS_Store
+.idea/
+.vscode/

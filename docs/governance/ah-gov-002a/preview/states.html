@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Estados experimentais de reagendamento e erro do Entretempo (dados sintéticos).">
+<title>Entretempo · Estados experimentais M2 (protótipo)</title>
+<style>
+  :root {
+    --paper: #F7F3EA; --ink: #1E1B16; --muted: #5B6166; --sand: #DED3BF;
+    --terracotta: #9C4527; --forest: #2F4B3A; --signal: #C6321F; --link: #1F4FC4;
+    --radius: 3px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 680px; margin: 0 auto; padding: 24px 20px 64px; }
+  .proto { display: inline-block; border: 1px solid var(--terracotta); color: var(--terracotta);
+    font-size: 12px; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; margin-bottom: 14px; }
+  h1 { font: 600 28px/1.2 ui-serif, Georgia, serif; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--sand); padding-bottom: 10px; }
+  .tabs button { font: inherit; font-size: 14px; background: transparent; border: 1px solid var(--sand);
+    color: var(--ink); padding: 8px 10px; border-radius: var(--radius); cursor: pointer; min-height: 40px; }
+  .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .state { display: none; border: 1px solid var(--sand); background: #FBF8F1;
+    border-radius: var(--radius); padding: 20px; margin-top: 20px; }
+  .state.active { display: block; }
+  .state h2 { font: 600 20px/1.25 ui-serif, Georgia, serif; margin: 0 0 8px; }
+  .state p { margin: 8px 0; }
+  .state .meta { color: var(--muted); font-size: 14px; }
+  .state .badge { display: inline-block; font-size: 12px; text-transform: uppercase;
+    letter-spacing: .06em; padding: 2px 7px; border: 1px solid currentColor; border-radius: 999px; margin-bottom: 8px; }
+  .ok { color: var(--forest); } .warn { color: #8A5A00; } .bad { color: var(--signal); } .info { color: var(--link); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .btn { font: inherit; border: 1px solid var(--ink); background: transparent; color: var(--ink);
+    padding: 10px 14px; border-radius: var(--radius); min-height: 44px; cursor: pointer; }
+  .btn.primary { background: var(--ink); color: var(--paper); }
+  .note { color: var(--muted); font-size: 13px; border-top: 1px solid var(--sand); margin-top: 20px; padding-top: 12px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="proto">Protótipo · dados sintéticos · nenhuma ação real</p>
+  <h1>Estados de reagendamento e erro</h1>
+  <p class="sub">Estados experimentais de M2 para revisão de clareza. Não substituem a interface do produto (M3).</p>
+
+  <div class="tabs" role="group" aria-label="Escolher estado">
+    <button aria-pressed="true" data-state="confirmed">Reagendamento confirmado</button>
+    <button aria-pressed="false" data-state="lost">Resposta perdida</button>
+    <button aria-pressed="false" data-state="recovered">Operação recuperada</button>
+    <button aria-pressed="false" data-state="limit">Limite atingido</button>
+    <button aria-pressed="false" data-state="unavailable">Horário indisponível</button>
+    <button aria-pressed="false" data-state="token">Token inválido</button>
+    <button aria-pressed="false" data-state="outage">Serviço indisponível</button>
+  </div>
+
+  <section class="state active" id="state-confirmed" aria-labelledby="h-confirmed" tabindex="-1">
+    <span class="badge ok">confirmado</span>
+    <h2 id="h-confirmed">Seu horário foi alterado</h2>
+    <p>Consultoria inicial · <strong>24/12/2026 às 10:00</strong> · Ana Fictícia</p>
+    <p class="meta">Fuso: America/Sao_Paulo. Um novo link de gestão foi emitido; o anterior deixou de valer.</p>
+    <div class="actions"><button class="btn primary">Copiar novo link</button><button class="btn">Ver reserva</button></div>
+  </section>
+
+  <section class="state" id="state-lost" aria-labelledby="h-lost" tabindex="-1" hidden>
+    <span class="badge warn">sem resposta</span>
+    <h2 id="h-lost">Não recebemos a confirmação</h2>
+    <p>A alteração pode ter sido concluída. Tente novamente com a <strong>mesma chave</strong>; você não será reagendado duas vezes.</p>
+    <p class="meta">Chave: <code>8f2c…</code> (sintética) · o token antigo continua servindo só para recuperar esta operação.</p>
+    <div class="actions"><button class="btn primary">Tentar novamente</button></div>
+  </section>
+
+  <section class="state" id="state-recovered" aria-labelledby="h-recovered" tabindex="-1" hidden>
+    <span class="badge ok">recuperado</span>
+    <h2 id="h-recovered">O reagendamento já estava concluído</h2>
+    <p>Nada foi duplicado. Emitimos um novo link de gestão porque a resposta anterior não chegou.</p>
+    <div class="actions"><button class="btn primary">Copiar link novo</button></div>
+  </section>
+
+  <section class="state" id="state-limit" aria-labelledby="h-limit" tabindex="-1" hidden>
+    <span class="badge bad">limite</span>
+    <h2 id="h-limit">Você já usou o reagendamento permitido</h2>
+    <p>Esta reserva permite 1 reagendamento e ele já foi feito. Para mudar de novo, fale com o estabelecimento.</p>
+    <p class="meta">O limite é definido pelo estabelecimento. O aviso não revela dados internos.</p>
+    <div class="actions"><button class="btn">Falar com o estabelecimento</button></div>
+  </section>
+
+  <section class="state" id="state-unavailable" aria-labelledby="h-unavailable" tabindex="-1" hidden>
+    <span class="badge warn">indisponível</span>
+    <h2 id="h-unavailable">Este horário acabou de ser reservado</h2>
+    <p>A disponibilidade mostrada é uma sugestão; a confirmação acontece no servidor. Escolha outro horário.</p>
+    <div class="actions"><button class="btn primary">Ver outros horários</button></div>
+  </section>
+
+  <section class="state" id="state-token" aria-labelledby="h-token" tabindex="-1" hidden>
+    <span class="badge bad">link inválido</span>
+    <h2 id="h-token">Este link não vale mais</h2>
+    <p>Ele pode ter expirado ou sido substituído por outro link. Se você perdeu o mais recente, peça um novo ao estabelecimento.</p>
+    <p class="meta">Por segurança, não informamos se a reserva existe.</p>
+    <div class="actions"><button class="btn">Pedir novo link</button></div>
+  </section>
+
+  <section class="state" id="state-outage" aria-labelledby="h-outage" tabindex="-1" hidden>
+    <span class="badge bad">temporário</span>
+    <h2 id="h-outage">Serviço temporariamente indisponível</h2>
+    <p>Não foi possível falar com o servidor agora. Nada foi alterado. Tente em instantes.</p>
+    <p class="meta">Código de referência: <code>1e4b075b…</code> (request id sintético, sem detalhes internos).</p>
+    <div class="actions"><button class="btn primary">Tentar novamente</button></div>
+  </section>
+
+  <p class="note">As mensagens são propostas de microcopy. Os estados de backend correspondentes foram exercitados nos testes;
+  esta página não chama a API e não grava nada. Para servir localmente:
+  <code>python3 -m http.server 18090 --bind 127.0.0.1</code> neste diretório e abrir
+  <code>http://127.0.0.1:18090/states.html</code>.</p>
+</main>
+
+<script>
+(() => {
+  const tabs = [...document.querySelectorAll('.tabs button')];
+  const states = [...document.querySelectorAll('.state')];
+  function show(name) {
+    tabs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.state === name)));
+    states.forEach(s => {
+      const active = s.id === 'state-' + name;
+      s.classList.toggle('active', active);
+      s.hidden = !active;
+      if (active) s.focus();
+    });
+  }
+  tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.state)));
+})();
+</script>
+</body>
+</html>

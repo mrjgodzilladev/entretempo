@@ -1,0 +1,10 @@
+{
+  "app.name": "AppointmentHub",
+  "app.tagline": "Simple scheduling, on your own server.",
+  "app.foundation": "M1 technical foundation",
+  "health.ok": "Operational",
+  "health.degraded": "Unavailable",
+  "error.internal": "Internal error.",
+  "error.not_found": "Resource not found.",
+  "error.invalid_input": "Invalid input."
+}

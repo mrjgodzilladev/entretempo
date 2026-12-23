@@ -1,0 +1,13 @@
+pgbench (18.7)
+transaction type: /tmp/pg/global-block.sql
+scaling factor: 1
+query mode: simple
+number of clients: 1
+number of threads: 1
+maximum number of tries: 1
+number of transactions per client: 1
+number of transactions actually processed: 1/1
+number of failed transactions: 0 (0.000%)
+latency average = 413.105 ms
+initial connection time = 2.030 ms
+tps = 2.420692 (without initial connection time)

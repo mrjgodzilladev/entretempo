@@ -1,0 +1,20 @@
+ killed 
+--------
+ t
+(1 row)
+
+ partial_rows 
+--------------
+            0
+(1 row)
+
+  retry   
+----------
+ accepted
+(1 row)
+
+ final_rows 
+------------
+          1
+(1 row)
+

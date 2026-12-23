@@ -1,0 +1,13 @@
+pgbench (18.7)
+transaction type: /tmp/pg/book-same.sql
+scaling factor: 1
+query mode: simple
+number of clients: 50
+number of threads: 8
+maximum number of tries: 1
+number of transactions per client: 6
+number of transactions actually processed: 300/300
+number of failed transactions: 0 (0.000%)
+latency average = 1159.950 ms
+initial connection time = 23.159 ms
+tps = 43.105294 (without initial connection time)

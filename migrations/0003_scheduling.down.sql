@@ -1,0 +1,12 @@
+DROP TABLE IF EXISTS idempotency_key;
+DROP TABLE IF EXISTS booking_token;
+DROP TABLE IF EXISTS occupancy;
+DROP TABLE IF EXISTS booking;
+DROP TABLE IF EXISTS customer;
+DROP TABLE IF EXISTS block;
+DROP TABLE IF EXISTS holiday;
+DROP TABLE IF EXISTS availability_exception;
+DROP TABLE IF EXISTS availability_rule;
+DROP TABLE IF EXISTS service_provider;
+DROP TABLE IF EXISTS service;
+DROP TABLE IF EXISTS professional;

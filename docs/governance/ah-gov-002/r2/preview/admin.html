@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Protótipo navegável da agenda administrativa do Entretempo (dados sintéticos).">
+<title>Entretempo · Protótipo administrativo (Sinal)</title>
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --ink: #111214;
+    --muted: #5B6166;
+    --signal: #C6321F;
+    --link: #1F4FC4;
+    --ok: #0B6B3A;
+    --warn: #8A5A00;
+    --line: #D9DCDF;
+    --soft: #F4F5F6;
+    --radius: 4px;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "Inter Tight", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.45 var(--sans); }
+  .skip { position: absolute; left: -9999px; top: 0; background: var(--ink); color: #fff; padding: 8px 12px; z-index: 10; }
+  .skip:focus { left: 8px; top: 8px; }
+  .app { display: grid; grid-template-columns: 216px 1fr; min-height: 100vh; }
+  aside.sidebar { border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; }
+  .logo { font-weight: 700; letter-spacing: .04em; font-size: 14px; padding: 4px 10px 16px; }
+  .logo small { display: block; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+  .nav-btn { font: inherit; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 9px 10px; border-radius: var(--radius); cursor: pointer; min-height: 36px; }
+  .nav-btn:hover { background: var(--soft); }
+  .nav-btn[aria-current="page"] { background: var(--ink); color: #fff; }
+  .sidebar .spacer { flex: 1; }
+  .who { font-size: 12px; color: var(--muted); padding: 8px 10px; border-top: 1px solid var(--line); }
+  main { padding: 20px 24px 64px; min-width: 0; }
+  .topbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .topbar h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .01em; }
+  .topbar .date { font-family: var(--mono); font-size: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .seg button { font: inherit; border: 0; background: #fff; padding: 7px 12px; cursor: pointer; min-height: 34px; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  select { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; min-height: 34px; }
+  .toolbar { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+  .btn { font: inherit; border: 1px solid var(--ink); background: #fff; color: var(--ink); padding: 7px 12px; border-radius: var(--radius); cursor: pointer; min-height: 34px; }
+  .btn.primary { background: var(--signal); border-color: var(--signal); color: #fff; }
+  .btn:hover { border-color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+  .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--line); }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-conf::before { background: var(--signal); }
+  .legend .l-block::before { background: var(--ink); }
+  .legend .l-cancel::before { background: #A9AEB3; }
+  .banner { border: 1px solid var(--signal); border-left-width: 4px; padding: 10px 12px; margin: 14px 0; border-radius: var(--radius); display: flex; gap: 12px; align-items: baseline; }
+  .banner strong { color: var(--signal); }
+  .banner button { margin-left: auto; }
+  .agenda { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .agenda-head, .row { display: grid; grid-template-columns: 84px 1.4fr 1.2fr 90px 120px 40px; gap: 8px; align-items: center; padding: 8px 12px; }
+  .agenda-head { background: var(--soft); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .row { border-bottom: 1px solid var(--line); min-height: 46px; }
+  .row:last-child { border-bottom: 0; }
+  .row .time { font-family: var(--mono); font-size: 13px; }
+  .row .who-name { font-weight: 600; }
+  .row .svc { color: var(--muted); }
+  .row .dur { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .status { font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .status.ok::before { background: var(--ok); }
+  .status.conf::before { background: var(--signal); }
+  .status.block::before { background: var(--ink); }
+  .status.cancel::before { background: #A9AEB3; }
+  .row.block-row { background: repeating-linear-gradient(135deg, #FAFAFA, #FAFAFA 8px, #F1F1F1 8px, #F1F1F1 16px); }
+  .row button.open { font: inherit; border: 0; background: transparent; text-align: left; cursor: pointer; padding: 4px 0; color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+  .row.conflict { box-shadow: inset 4px 0 0 var(--signal); }
+  .week { display: none; margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; }
+  .week table { border-collapse: collapse; width: 100%; min-width: 720px; }
+  .week th, .week td { border: 1px solid var(--line); padding: 6px 8px; font-size: 13px; vertical-align: top; text-align: left; }
+  .week thead th { background: var(--soft); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .week td.slot { font-family: var(--mono); color: var(--muted); width: 64px; }
+  .pill { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line); margin: 1px 0; }
+  .pill.ok { border-color: var(--ok); color: var(--ok); }
+  .pill.conf { border-color: var(--signal); color: var(--signal); }
+  .pill.block { border-color: var(--ink); }
+  .drawer { position: fixed; top: 0; right: 0; width: min(420px, 100vw); height: 100vh; background: #fff; border-left: 1px solid var(--line); padding: 20px; overflow: auto; transform: translateX(100%); transition: transform 160ms ease-out; box-shadow: -8px 0 24px rgba(0,0,0,.06); z-index: 5; }
+  .drawer.open { transform: none; }
+  .drawer h2 { font-size: 16px; margin: 0 0 12px; }
+  .drawer .meta { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 12px 0; margin: 12px 0; }
+  .drawer .meta dt { color: var(--muted); }
+  .drawer .meta dd { margin: 0; }
+  .drawer .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .panel-view { display: none; }
+  .panel-view.active { display: block; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+  .card { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  .card h3 { margin: 0 0 4px; font-size: 15px; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; }
+  .card .mono { font-family: var(--mono); font-size: 12px; }
+  .notice { border: 1px solid var(--line); background: var(--soft); padding: 10px 12px; border-radius: var(--radius); margin-top: 12px; font-size: 13px; }
+  .notice.ok { border-color: var(--ok); }
+  .notice.warn { border-color: var(--warn); }
+  .empty { border: 1px dashed var(--line); padding: 24px; text-align: center; color: var(--muted); margin-top: 14px; border-radius: var(--radius); }
+  .mobile-label { display: none; }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    aside.sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); align-items: center; }
+    .sidebar .spacer, .who, .logo small { display: none; }
+    .logo { padding: 0 8px 0 0; }
+    main { padding: 16px 14px 64px; }
+    .agenda-head { display: none; }
+    .row { grid-template-columns: 64px 1fr; grid-template-areas: "time who" "time svc" "time meta"; row-gap: 2px; padding: 10px 12px; }
+    .row .time { grid-area: time; }
+    .row .who-name { grid-area: who; }
+    .row .svc { grid-area: svc; }
+    .row .dur, .row .status, .row .actions-cell { grid-area: meta; display: inline; margin-right: 10px; }
+    .toolbar { margin-left: 0; width: 100%; }
+    .drawer { width: 100vw; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .drawer { transition: none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Pular para a agenda</a>
+<div class="app">
+  <aside class="sidebar" aria-label="Navegação principal">
+    <div class="logo">ENTRETEMPO<small>Estúdio Aurora · pré-alpha</small></div>
+    <button class="nav-btn" data-view="agenda" aria-current="page">Agenda</button>
+    <button class="nav-btn" data-view="services">Serviços</button>
+    <button class="nav-btn" data-view="team">Equipe</button>
+    <button class="nav-btn" data-view="clients">Clientes</button>
+    <button class="nav-btn" data-view="settings">Configurações</button>
+    <div class="spacer"></div>
+    <div class="who">Ana Fictícia · admin<br>sessão sintética</div>
+  </aside>
+
+  <main id="main" tabindex="-1">
+    <section class="panel-view active" id="view-agenda" aria-labelledby="agenda-title">
+      <div class="topbar">
+        <h1 id="agenda-title">Agenda</h1>
+        <span class="date">22 DEZ 2026 · TERÇA</span>
+        <div class="seg" role="group" aria-label="Visão">
+          <button id="day-btn" aria-pressed="true">Dia</button>
+          <button id="week-btn" aria-pressed="false">Semana</button>
+        </div>
+        <label><span class="mobile-label">Profissional</span>
+          <select id="provider-filter" aria-label="Filtrar por profissional">
+            <option value="all">Todos os profissionais</option>
+            <option>Ana Fictícia</option>
+            <option>Bruno Fictício</option>
+            <option>Carla Fictícia</option>
+          </select>
+        </label>
+        <div class="toolbar">
+          <button class="btn" id="new-block">Bloquear horário</button>
+          <button class="btn primary" id="new-booking">+ Nova reserva</button>
+        </div>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span class="l-ok">Confirmada</span><span class="l-conf">Conflito</span>
+        <span class="l-block">Bloqueio</span><span class="l-cancel">Cancelada</span>
+      </div>
+
+      <div class="banner" id="conflict-banner" role="status">
+        <strong>Conflito detectado:</strong> duas reservas ocupam 16:00–17:00 no mesmo profissional.
+        <button class="btn" id="resolve">Ver conflito</button>
+      </div>
+
+      <div id="agenda-live" aria-live="polite">
+        <div class="agenda" id="day-view">
+          <div class="agenda-head" aria-hidden="true"><span>Hora</span><span>Cliente</span><span>Serviço</span><span>Duração</span><span>Estado</span><span></span></div>
+          <div class="row">
+            <span class="time">09:00</span><span class="who-name">Cliente Fictício A</span><span class="svc">Consultoria inicial</span><span class="dur">60 min</span>
+            <span class="status ok">confirmada</span><span class="actions-cell"><button class="open" data-booking="A">Abrir</button></span>
+          </div>
+          <div class="row block-row">
+            <span class="time">10:00</span><span class="who-name">— bloqueado —</span><span class="svc">Almoço da equipe</span><span class="dur">60 min</span>
+            <span class="status block">bloqueio</span><span class="actions-cell"><button class="open" data-booking="block">Detalhes</button></span>
+          </div>
+          <div class="row">
+            <span class="time">11:00</span><span class="who-name">Cliente Fictício B</span><span class="svc">Sessão de acompanhamento</span><span class="dur">45 min</span>
+            <span class="status ok">confirmada</span><span class="actions-cell"><button class="open" data-booking="B">Abrir</button></span>
+          </div>
+          <div class="row">
+            <span class="time">12:00</span><span class="who-name">— livre —</span><span class="svc">&nbsp;</span><span class="dur"></span><span class="status"></span><span class="actions-cell"></span>
+          </div>
+          <div class="row">
+            <span class="time">14:00</span><span class="who-name">Cliente Fictício C</span><span class="svc">Expressa</span><span class="dur">30 min</span>
+            <span class="status ok">confirmada</span><span class="actions-cell"><button class="open" data-booking="C">Abrir</button></span>
+          </div>
+          <div class="row">
+            <span class="time">15:00</span><span class="who-name">Cliente Fictício D</span><span class="svc">Consultoria inicial</span><span class="dur">60 min</span>
+            <span class="status cancel">cancelada</span><span class="actions-cell"><button class="open" data-booking="D">Abrir</button></span>
+          </div>
+          <div class="row conflict">
+            <span class="time">16:00</span><span class="who-name">Cliente Fictício E</span><span class="svc">Sessão de acompanhamento</span><span class="dur">60 min</span>
+            <span class="status conf">conflito</span><span class="actions-cell"><button class="open" data-booking="E">Abrir</button></span>
+          </div>
+          <div class="row conflict">
+            <span class="time">16:30</span><span class="who-name">Cliente Fictício F</span><span class="svc">Consultoria inicial</span><span class="dur">60 min</span>
+            <span class="status conf">conflito</span><span class="actions-cell"><button class="open" data-booking="F">Abrir</button></span>
+          </div>
+        </div>
+
+        <div class="week" id="week-view">
+          <table>
+            <caption style="position:absolute;left:-9999px">Agenda semanal sintética por profissional</caption>
+            <thead><tr><th scope="col">Hora</th><th scope="col">Seg 21</th><th scope="col">Ter 22</th><th scope="col">Qua 23</th><th scope="col">Qui 24</th><th scope="col">Sex 25</th></tr></thead>
+            <tbody>
+              <tr><td class="slot">09:00</td><td><span class="pill ok">Ana · 60</span></td><td><span class="pill ok">Bruno · 30</span></td><td></td><td><span class="pill conf">Conflito</span></td><td><span class="pill ok">Carla · 90</span></td></tr>
+              <tr><td class="slot">10:00</td><td></td><td><span class="pill block">Bloqueio</span></td><td><span class="pill ok">Ana · 60</span></td><td></td><td></td></tr>
+              <tr><td class="slot">11:00</td><td><span class="pill ok">Carla · 45</span></td><td><span class="pill ok">Ana · 45</span></td><td><span class="pill block">Feriado</span></td><td><span class="pill ok">Bruno · 60</span></td><td><span class="pill ok">Ana · 30</span></td></tr>
+              <tr><td class="slot">14:00</td><td><span class="pill ok">Bruno · 30</span></td><td><span class="pill ok">Ana · 30</span></td><td></td><td><span class="pill ok">Carla · 60</span></td><td><span class="pill conf">Conflito</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="empty" id="agenda-empty" hidden>Nenhuma reserva no período. Use “+ Nova reserva” ou ajuste os filtros.</div>
+      <div class="notice" id="agenda-notice" hidden aria-live="polite"></div>
+    </section>
+
+    <section class="panel-view" id="view-services" aria-labelledby="services-title">
+      <div class="topbar"><h1 id="services-title">Serviços</h1><div class="toolbar"><button class="btn primary">+ Novo serviço</button></div></div>
+      <div class="cards">
+        <article class="card"><h3>Consultoria inicial</h3><p>60 min · buffer 0/15 · ativo</p><p class="mono">2 profissionais · 14 reservas</p></article>
+        <article class="card"><h3>Sessão de acompanhamento</h3><p>45 min · buffer 0/0 · ativo</p><p class="mono">2 profissionais · 9 reservas</p></article>
+        <article class="card"><h3>Expressa</h3><p>30 min · buffer 0/0 · ativo</p><p class="mono">1 profissional · 3 reservas</p></article>
+        <article class="card"><h3>Massagem (arquivado)</h3><p>90 min · inativo</p><p class="mono">histórico preservado</p></article>
+      </div>
+      <div class="notice">Protótipo: edição de duração e buffers abre o mesmo desenho do painel de detalhe. Nada é salvo.</div>
+    </section>
+
+    <section class="panel-view" id="view-team" aria-labelledby="team-title">
+      <div class="topbar"><h1 id="team-title">Equipe</h1><div class="toolbar"><button class="btn primary">+ Convidar pessoa</button></div></div>
+      <div class="cards">
+        <article class="card"><h3>Ana Fictícia</h3><p>admin · America/Sao_Paulo</p><p class="mono">2 serviços · agenda ativa</p></article>
+        <article class="card"><h3>Bruno Fictício</h3><p>profissional · America/Sao_Paulo</p><p class="mono">1 serviço · agenda ativa</p></article>
+        <article class="card"><h3>Carla Fictícia</h3><p>profissional · Europe/Lisbon</p><p class="mono">1 serviço · agenda ativa</p></article>
+        <article class="card"><h3>Recepção Fictícia</h3><p>recepção · America/Sao_Paulo</p><p class="mono">sem agenda própria</p></article>
+      </div>
+    </section>
+
+    <section class="panel-view" id="view-clients" aria-labelledby="clients-title">
+      <div class="topbar"><h1 id="clients-title">Clientes</h1></div>
+      <label style="display:block;margin-top:14px;max-width:420px"><span style="font-size:13px;color:var(--muted)">Buscar por nome ou e-mail</span>
+        <input type="text" placeholder="ex.: cliente@example.test" style="width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:var(--radius);font:inherit;margin-top:4px">
+      </label>
+      <div class="cards">
+        <article class="card"><h3>Cliente Fictício A</h3><p>cliente-a@example.test</p><p class="mono">3 reservas</p></article>
+        <article class="card"><h3>Cliente Fictício B</h3><p>cliente-b@example.test</p><p class="mono">1 reserva</p></article>
+      </div>
+    </section>
+
+    <section class="panel-view" id="view-settings" aria-labelledby="settings-title">
+      <div class="topbar"><h1 id="settings-title">Configurações</h1></div>
+      <div class="cards">
+        <article class="card"><h3>Fuso do estabelecimento</h3><p>America/Sao_Paulo (IANA)</p><p class="mono">nunca um offset fixo</p></article>
+        <article class="card"><h3>Antecedência mínima</h3><p>120 minutos</p></article>
+        <article class="card"><h3>Horizonte máximo</h3><p>60 dias</p></article>
+        <article class="card"><h3>Janela de cancelamento</h3><p>24 horas · preliminar, não homologada</p></article>
+        <article class="card"><h3>Reagendamentos</h3><p>1 por reserva · configuração existe, regra não aplicada no código atual</p></article>
+      </div>
+      <div class="notice warn">Esta tela é um protótipo. Alterações não são persistidas e políticas ainda dependem de homologação.</div>
+    </section>
+  </main>
+</div>
+
+<aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-title" aria-hidden="true">
+  <h2 id="drawer-title">Detalhe da reserva</h2>
+  <div class="meta">
+    <dt>Cliente</dt><dd id="d-client">Cliente Fictício A</dd>
+    <dt>Serviço</dt><dd id="d-service">Consultoria inicial · 60 min</dd>
+    <dt>Quando</dt><dd id="d-when">22/12/2026 · 09:00 · America/Sao_Paulo</dd>
+    <dt>Profissional</dt><dd>Ana Fictícia</dd>
+    <dt>Estado</dt><dd id="d-status">Confirmada · versão 1</dd>
+    <dt>Contato</dt><dd>cliente-a@example.test</dd>
+  </div>
+  <div id="d-notice" class="notice" aria-live="polite" hidden></div>
+  <div class="actions">
+    <button class="btn" id="d-resched">Reagendar</button>
+    <button class="btn" id="d-cancel">Cancelar reserva</button>
+    <button class="btn" id="d-close">Fechar</button>
+  </div>
+</aside>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  $$('.nav-btn').forEach(b => b.addEventListener('click', () => {
+    $$('.nav-btn').forEach(o => { if (o === b) o.setAttribute('aria-current', 'page'); else o.removeAttribute('aria-current'); });
+    $$('.panel-view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.view));
+    $('#main').focus();
+  }));
+
+  $('#day-btn').addEventListener('click', () => {
+    $('#day-btn').setAttribute('aria-pressed', 'true'); $('#week-btn').setAttribute('aria-pressed', 'false');
+    $('#day-view').style.display = ''; $('#week-view').style.display = 'none';
+    $('#agenda-notice').hidden = false; $('#agenda-notice').textContent = 'Visão de dia (protótipo).';
+  });
+  $('#week-btn').addEventListener('click', () => {
+    $('#week-btn').setAttribute('aria-pressed', 'true'); $('#day-btn').setAttribute('aria-pressed', 'false');
+    $('#day-view').style.display = 'none'; $('#week-view').style.display = 'block';
+    $('#agenda-notice').hidden = false; $('#agenda-notice').textContent = 'Visão de semana (protótipo).';
+  });
+
+  const data = {
+    A: { client: 'Cliente Fictício A', service: 'Consultoria inicial · 60 min', when: '22/12/2026 · 09:00 · America/Sao_Paulo', status: 'Confirmada · versão 1' },
+    B: { client: 'Cliente Fictício B', service: 'Sessão de acompanhamento · 45 min', when: '22/12/2026 · 11:00 · America/Sao_Paulo', status: 'Confirmada · versão 1' },
+    C: { client: 'Cliente Fictício C', service: 'Expressa · 30 min', when: '22/12/2026 · 14:00 · America/Sao_Paulo', status: 'Confirmada · versão 1' },
+    D: { client: 'Cliente Fictício D', service: 'Consultoria inicial · 60 min', when: '22/12/2026 · 15:00 · America/Sao_Paulo', status: 'Cancelada · terminal' },
+    E: { client: 'Cliente Fictício E', service: 'Sessão de acompanhamento · 60 min', when: '22/12/2026 · 16:00 · America/Sao_Paulo', status: '⚠ Conflito com F' },
+    F: { client: 'Cliente Fictício F', service: 'Consultoria inicial · 60 min', when: '22/12/2026 · 16:30 · America/Sao_Paulo', status: '⚠ Conflito com E' },
+    block: { client: '—', service: 'Almoço da equipe', when: '22/12/2026 · 10:00–11:00', status: 'Bloqueio administrativo' }
+  };
+
+  function openDrawer(k) {
+    const d = data[k] || data.A;
+    $('#d-client').textContent = d.client;
+    $('#d-service').textContent = d.service;
+    $('#d-when').textContent = d.when;
+    $('#d-status').textContent = d.status;
+    $('#d-notice').hidden = true;
+    const terminal = d.status.startsWith('Cancelada');
+    $('#d-cancel').disabled = terminal;
+    $('#d-resched').disabled = terminal || k === 'block';
+    const drawer = $('#drawer');
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    $('#d-close').focus();
+  }
+  function closeDrawer() {
+    $('#drawer').classList.remove('open');
+    $('#drawer').setAttribute('aria-hidden', 'true');
+  }
+  $$('.open').forEach(b => b.addEventListener('click', () => openDrawer(b.dataset.booking)));
+  $('#d-close').addEventListener('click', closeDrawer);
+  $('#d-cancel').addEventListener('click', () => {
+    $('#d-status').textContent = 'Cancelada · terminal';
+    const n = $('#d-notice'); n.hidden = false; n.textContent = 'Reserva cancelada (protótipo). Nenhum dado real foi alterado.';
+    $('#d-cancel').disabled = true; $('#d-resched').disabled = true;
+  });
+  $('#d-resched').addEventListener('click', () => {
+    const n = $('#d-notice'); n.hidden = false;
+    n.textContent = 'Reagendamento simulado: novo horário revalidado pelo servidor antes de confirmar.';
+  });
+  $('#resolve').addEventListener('click', () => openDrawer('E'));
+  $('#new-block').addEventListener('click', () => {
+    const n = $('#agenda-notice'); n.hidden = false;
+    n.textContent = 'Bloqueio: o formulário pede intervalo e motivo; o servidor grava bloqueio + ocupação na mesma transação.';
+  });
+  $('#new-booking').addEventListener('click', () => {
+    const n = $('#agenda-notice'); n.hidden = false;
+    n.textContent = 'Nova reserva: o mesmo serviço transacional usado pelo público, com escopo de equipe.';
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#drawer').classList.contains('open')) { closeDrawer(); $('.open')?.focus(); }
+  });
+})();
+</script>
+</body>
+</html>

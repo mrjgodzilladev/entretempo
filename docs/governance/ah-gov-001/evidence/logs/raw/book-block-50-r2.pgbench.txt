@@ -1,0 +1,27 @@
+pgbench (18.7)
+transaction type: multiple scripts
+scaling factor: 1
+query mode: simple
+number of clients: 50
+number of threads: 8
+maximum number of tries: 1
+number of transactions per client: 1
+number of transactions actually processed: 50/50
+number of failed transactions: 0 (0.000%)
+latency average = 282.354 ms
+initial connection time = 20.145 ms
+tps = 177.082669 (without initial connection time)
+SQL script 1: /tmp/pg/book-same.sql
+ - weight: 25 (targets 50.0% of total)
+ - 26 transactions (52.0% of total)
+ - number of transactions actually processed: 26 (tps = 92.082988)
+ - number of failed transactions: 0 (0.000%)
+ - latency average = 142.694 ms
+ - latency stddev = 69.548 ms
+SQL script 2: /tmp/pg/block-same.sql
+ - weight: 25 (targets 50.0% of total)
+ - 24 transactions (48.0% of total)
+ - number of transactions actually processed: 24 (tps = 84.999681)
+ - number of failed transactions: 0 (0.000%)
+ - latency average = 149.792 ms
+ - latency stddev = 88.907 ms

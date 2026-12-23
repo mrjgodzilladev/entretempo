@@ -1,0 +1,10 @@
+{
+  "app.name": "AppointmentHub",
+  "app.tagline": "Agendamentos simples, no seu servidor.",
+  "app.foundation": "Fundação técnica M1",
+  "health.ok": "Operacional",
+  "health.degraded": "Indisponível",
+  "error.internal": "Erro interno.",
+  "error.not_found": "Recurso não encontrado.",
+  "error.invalid_input": "Dados inválidos."
+}

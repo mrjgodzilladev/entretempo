@@ -1,0 +1,13 @@
+pgbench (18.7)
+transaction type: /tmp/pg/recover.sql
+scaling factor: 1
+query mode: simple
+number of clients: 100
+number of threads: 8
+maximum number of tries: 1
+number of transactions per client: 1
+number of transactions actually processed: 100/100
+number of failed transactions: 0 (0.000%)
+latency average = 794.822 ms
+initial connection time = 42.884 ms
+tps = 125.814333 (without initial connection time)

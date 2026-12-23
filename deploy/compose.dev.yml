@@ -1,0 +1,21 @@
+# Development stack. NOT EXECUTED in AH-GOV-001: the Docker daemon was not
+# running in the operating environment. The equivalent Podman command was
+# verified instead (see docs/governance/ah-gov-001/09-REPRODUCIBILITY.md).
+#
+#   podman run -d --rm --name ah-dev-pg \
+#     -e POSTGRES_PASSWORD=appointmenthub -e POSTGRES_DB=appointmenthub \
+#     -p 127.0.0.1:5432:5432 docker.io/library/postgres:18-alpine
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: appointmenthub
+      POSTGRES_PASSWORD: appointmenthub
+      POSTGRES_DB: appointmenthub
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appointmenthub -d appointmenthub"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

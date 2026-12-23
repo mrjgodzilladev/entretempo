@@ -1,0 +1,13 @@
+pgbench (18.7)
+transaction type: /tmp/pg/book-global.sql
+scaling factor: 1
+query mode: simple
+number of clients: 50
+number of threads: 8
+maximum number of tries: 1
+number of transactions per client: 4
+number of transactions actually processed: 200/200
+number of failed transactions: 0 (0.000%)
+latency average = 75.352 ms
+initial connection time = 28.530 ms
+tps = 663.550193 (without initial connection time)

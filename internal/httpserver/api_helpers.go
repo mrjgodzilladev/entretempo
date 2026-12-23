@@ -1,0 +1,215 @@
+package httpserver
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"appointmenthub.local/app/internal/apperr"
+	"appointmenthub.local/app/internal/authz"
+	"appointmenthub.local/app/internal/identity"
+	"appointmenthub.local/app/internal/scheduling"
+)
+
+const (
+	sessionCookie = "ah_session"
+	csrfCookie    = "ah_csrf"
+)
+
+type ctxKey string
+
+const sessionKey ctxKey = "session"
+
+func sessionFrom(ctx context.Context) *identity.Session {
+	v, _ := ctx.Value(sessionKey).(*identity.Session)
+	return v
+}
+
+func principalFrom(s *identity.Session) *authz.Principal {
+	return &authz.Principal{
+		UserID: s.UserID, OrganizationID: s.OrganizationID,
+		Role: authz.Role(s.Role), ProviderID: s.ProviderID, SessionID: s.ID,
+	}
+}
+
+// clientIP never trusts forwarded headers in M2. A trusted-proxy policy is required
+// before honoring X-Forwarded-For.
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func decodeJSON[T any](w http.ResponseWriter, r *http.Request, log *slog.Logger) (T, bool) {
+	var v T
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		writeError(w, r, log, apperr.Invalid("invalid JSON body"))
+		return v, false
+	}
+	return v, true
+}
+
+func pathID(r *http.Request, name string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func queryInt(r *http.Request, name string) (int64, bool) {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	return id, err == nil && id > 0
+}
+
+func parseDate(raw string) (time.Time, error) {
+	return time.Parse("2006-01-02", raw)
+}
+
+func parseInstant(raw string) (time.Time, error) {
+	return time.Parse(time.RFC3339, raw)
+}
+
+func requestHash(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	writeError(w, r, s.log, toHTTP(err))
+}
+
+func toHTTP(err error) *apperr.Error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, identity.ErrInvalidCredentials):
+		return apperr.Unauthorized("invalid credentials")
+	case errors.Is(err, identity.ErrRateLimited):
+		return apperr.RateLimited("too many requests")
+	case errors.Is(err, identity.ErrForbidden), errors.Is(err, scheduling.ErrForbidden):
+		return apperr.Forbidden("forbidden")
+	case errors.Is(err, identity.ErrEmailInUse):
+		return apperr.Conflict("email already in use")
+	case errors.Is(err, identity.ErrInvalidInput), errors.Is(err, scheduling.ErrInvalidInput):
+		return apperr.Invalid("invalid input")
+	case errors.Is(err, scheduling.ErrConflict):
+		return apperr.Conflict("time slot no longer available")
+	case errors.Is(err, scheduling.ErrIdempotencyReuse):
+		return apperr.New(apperr.Code("idempotency_key_reuse"), http.StatusUnprocessableEntity, "idempotency key reused with a different payload")
+	case errors.Is(err, scheduling.ErrCancelWindow):
+		return apperr.Conflict("cancellation window passed")
+	case errors.Is(err, scheduling.ErrRescheduleLimit):
+		return apperr.Conflict("reschedule limit reached")
+	case errors.Is(err, scheduling.ErrInvalidToken):
+		return apperr.NotFound("resource not found")
+	case errors.Is(err, scheduling.ErrNotFound), errors.Is(err, pgx.ErrNoRows):
+		return apperr.NotFound("resource not found")
+	case errors.Is(err, scheduling.ErrInactive):
+		return apperr.Conflict("provider or service inactive")
+	case errors.Is(err, scheduling.ErrLockTimeout), errors.Is(err, scheduling.ErrRetry), errors.Is(err, scheduling.ErrUnavailable):
+		return apperr.Unavailable("temporarily unavailable; retry")
+	case errors.Is(err, identity.ErrInvalidResetToken):
+		return apperr.Invalid("invalid or expired token")
+	default:
+		return apperr.From(err)
+	}
+}
+
+func (s *Server) writeNoContent(w http.ResponseWriter) {
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- auth middleware -------------------------------------------------------
+
+func (s *Server) requireSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.sessions == nil {
+			s.fail(w, r, apperr.Unauthorized("authentication required"))
+			return
+		}
+		cookie, err := r.Cookie(sessionCookie)
+		if err != nil {
+			s.fail(w, r, apperr.Unauthorized("authentication required"))
+			return
+		}
+		sess, err := s.sessions.Validate(r.Context(), cookie.Value)
+		if err != nil {
+			s.fail(w, r, apperr.Unauthorized("authentication required"))
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionKey, sess)))
+	})
+}
+
+func (s *Server) csrf(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+		sess := sessionFrom(r.Context())
+		header := r.Header.Get("X-CSRF-Token")
+		cookie, err := r.Cookie(csrfCookie)
+		if sess == nil || err != nil || !sess.ValidCSRF(header, cookie.Value) {
+			s.fail(w, r, apperr.Forbidden("invalid CSRF token"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requirePermission(action authz.Action, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sess := sessionFrom(r.Context())
+		if sess == nil {
+			s.fail(w, r, apperr.Unauthorized("authentication required"))
+			return
+		}
+		if !principalFrom(sess).Can(action) {
+			s.fail(w, r, apperr.Forbidden("forbidden"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// --- cookies ---------------------------------------------------------------
+
+func (s *Server) setAuthCookies(w http.ResponseWriter, res *identity.LoginResult) {
+	maxAge := int(s.cfg.SessionTTL.Seconds())
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: res.SessionToken, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name: csrfCookie, Value: res.CSRFToken, Path: "/", MaxAge: maxAge,
+		HttpOnly: false, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (s *Server) clearAuthCookies(w http.ResponseWriter) {
+	for _, name := range []string{sessionCookie, csrfCookie} {
+		http.SetCookie(w, &http.Cookie{
+			Name: name, Value: "", Path: "/", MaxAge: -1,
+			HttpOnly: name == sessionCookie, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode,
+		})
+	}
+}

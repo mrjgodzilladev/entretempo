@@ -1,0 +1,13 @@
+pgbench (18.7)
+transaction type: /tmp/pg/cancel-same.sql
+scaling factor: 1
+query mode: simple
+number of clients: 50
+number of threads: 8
+maximum number of tries: 1
+number of transactions per client: 1
+number of transactions actually processed: 50/50
+number of failed transactions: 0 (0.000%)
+latency average = 225.558 ms
+initial connection time = 24.418 ms
+tps = 221.672474 (without initial connection time)
