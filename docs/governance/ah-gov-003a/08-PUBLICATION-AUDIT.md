@@ -14,7 +14,7 @@ Service exposure remains **NO-GO** and is a separate decision.
 |---|---|
 | GitHub account | `mrjgodzilladev` exists; `gh` authenticated as it |
 | Candidate remote | `mrjgodzilladev/entretempo` — **free** (`git ls-remote` → "Repository not found") |
-| Local branch | `main`, 15 commits at audit time, 0 remotes |
+| Local branch | `main`, 16 commits at the final audit (including the docs commit), 0 remotes |
 | Name | Entretempo is the working name; D1 still not homologated |
 
 ## 3. History audit
