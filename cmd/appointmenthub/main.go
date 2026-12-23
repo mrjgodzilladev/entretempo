@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -70,8 +72,10 @@ func run(args []string, getenv func(string) string) error {
 		return workerCmd(cfg, logger, getenv, args[1:])
 	case "retention":
 		return retentionCmd(cfg, logger, args[1:])
+	case "privacy":
+		return privacyCmd(cfg, logger, args[1:])
 	default:
-		return fmt.Errorf("unknown command %q (use serve, migrate, bootstrap, worker, retention or version)", cmd)
+		return fmt.Errorf("unknown command %q (use serve, migrate, bootstrap, worker, retention, privacy or version)", cmd)
 	}
 }
 
@@ -397,4 +401,70 @@ func retentionCmd(cfg config.Config, logger *slog.Logger, args []string) error {
 	}
 	logger.Info("retained data requiring human policy", "counts", kept)
 	return nil
+}
+
+// privacyCmd is an operator-only data-subject tool: export, anonymize or delete
+// one customer. Mutations are dry runs unless --apply is given. It requires the
+// migration (owner) DSN and never runs over HTTP.
+func privacyCmd(cfg config.Config, logger *slog.Logger, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: privacy export|anonymize|delete --org ID --customer ID [--apply] [--out FILE]")
+	}
+	action := args[0]
+	fs := flag.NewFlagSet("privacy", flag.ContinueOnError)
+	orgID := fs.Int64("org", 0, "organization id")
+	customerID := fs.Int64("customer", 0, "customer id")
+	apply := fs.Bool("apply", false, "really modify data (default is a dry run)")
+	out := fs.String("out", "", "write the export to this file with 0600 instead of stdout")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *orgID <= 0 || *customerID <= 0 {
+		return fmt.Errorf("--org and --customer are required positive ids")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	db, err := database.Open(ctx, cfg.MigrationDatabaseURL, 5)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	switch action {
+	case "export":
+		export, err := retention.ExportCustomer(ctx, db.Pool, *orgID, *customerID)
+		if err != nil {
+			return err
+		}
+		raw, err := json.MarshalIndent(export, "", "  ")
+		if err != nil {
+			return err
+		}
+		if *out != "" {
+			if err := os.WriteFile(*out, raw, 0o600); err != nil {
+				return err
+			}
+			logger.Info("privacy export written", "path", *out, "bytes", len(raw))
+			return nil
+		}
+		fmt.Println(string(raw))
+		return nil
+	case "anonymize":
+		counts, err := retention.AnonymizeCustomer(ctx, db.Pool, *orgID, *customerID, *apply)
+		if err != nil {
+			return err
+		}
+		logger.Info("privacy anonymize", "apply", *apply, "counts", counts)
+		return nil
+	case "delete":
+		counts, err := retention.DeleteCustomer(ctx, db.Pool, *orgID, *customerID, *apply)
+		if err != nil {
+			return err
+		}
+		logger.Info("privacy delete", "apply", *apply, "counts", counts)
+		return nil
+	default:
+		return fmt.Errorf("unknown privacy action %q (use export, anonymize or delete)", action)
+	}
 }
