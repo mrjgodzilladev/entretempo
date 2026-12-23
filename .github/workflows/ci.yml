@@ -84,5 +84,14 @@ jobs:
       - name: Go tests (unit + PostgreSQL integration)
         run: go test -p 1 ./...
 
+      - name: Playwright E2E
+        env:
+          ADMIN_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+          E2E_DATABASE_URL: postgres://ah_app:app@127.0.0.1:5432/entretempo_e2e?sslmode=disable
+          E2E_MIGRATION_URL: postgres://ah_owner:owner@127.0.0.1:5432/entretempo_e2e?sslmode=disable
+        run: |
+          cd web && npx playwright install --with-deps chromium && cd ..
+          ./scripts/e2e.sh
+
       - name: Race detector on concurrency-sensitive packages
         run: go test -race -p 1 ./internal/scheduling ./internal/identity ./internal/notifications ./internal/database ./internal/httpserver
