@@ -36,6 +36,7 @@ type Config struct {
 	RateLimitBackend      string
 	TrustedProxies        []netip.Prefix
 	MFAEncryptionKey      []byte
+	MetricsToken          string
 }
 
 // Load reads configuration through getenv (normally os.Getenv) and validates it.
@@ -118,6 +119,7 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		cfg.MFAEncryptionKey = key
 	}
+	cfg.MetricsToken = strings.TrimSpace(getenv("METRICS_TOKEN"))
 	return cfg, nil
 }
 

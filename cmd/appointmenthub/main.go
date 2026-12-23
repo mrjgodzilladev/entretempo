@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // embed the IANA database: provider timezones must resolve on minimal images
@@ -22,6 +23,7 @@ import (
 	"appointmenthub.local/app/internal/i18n"
 	"appointmenthub.local/app/internal/identity"
 	"appointmenthub.local/app/internal/logging"
+	"appointmenthub.local/app/internal/metrics"
 	"appointmenthub.local/app/internal/migrate"
 	"appointmenthub.local/app/internal/notifications"
 	"appointmenthub.local/app/internal/retention"
@@ -113,6 +115,7 @@ func serve(cfg config.Config, logger *slog.Logger) error {
 		Auth: auth, Sessions: sessions, Scheduling: sched,
 		PublicLimit: newLimiter(cfg.PublicRateLimit),
 		AvailLimit:  newLimiter(cfg.AvailabilityRateLimit),
+		Metrics:     metrics.New(cfg.Version),
 	}).Handler()
 
 	srv := &http.Server{
@@ -264,8 +267,9 @@ func bootstrapCmd(cfg config.Config, logger *slog.Logger, getenv func(string) st
 // the queue once and exit.
 func workerCmd(cfg config.Config, logger *slog.Logger, getenv func(string) string, args []string) error {
 	outboxPath := getenv("APP_OUTBOX_FILE")
-	if outboxPath == "" {
-		return fmt.Errorf("APP_OUTBOX_FILE is required (local synthetic sender; real notifications are not implemented)")
+	webhookURL := getenv("APP_WEBHOOK_URL")
+	if outboxPath == "" && webhookURL == "" {
+		return fmt.Errorf("APP_OUTBOX_FILE or APP_WEBHOOK_URL is required (local/synthetic senders; real notifications are not implemented)")
 	}
 	once := len(args) > 0 && args[0] == "once"
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -278,8 +282,22 @@ func workerCmd(cfg config.Config, logger *slog.Logger, getenv func(string) strin
 	defer db.Close()
 
 	const workerID = "outbox-worker"
-	sender := &notifications.FileSender{Path: outboxPath}
-	logger.Info("outbox worker starting", "once", once, "sender", "local-file")
+	var sender notifications.Sender
+	if webhookURL != "" {
+		allowLocal := strings.EqualFold(getenv("APP_WEBHOOK_ALLOW_LOCAL"), "true")
+		ws, err := notifications.NewWebhookSender(webhookURL, getenv("APP_WEBHOOK_SECRET"), allowLocal)
+		if err != nil {
+			return err
+		}
+		sender = ws
+	} else {
+		sender = &notifications.FileSender{Path: outboxPath}
+	}
+	senderName := "local-file"
+	if webhookURL != "" {
+		senderName = "webhook"
+	}
+	logger.Info("outbox worker starting", "once", once, "sender", senderName)
 
 	for {
 		if err := notifications.Heartbeat(ctx, db.Pool, workerID); err != nil {
